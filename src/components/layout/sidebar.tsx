@@ -16,6 +16,7 @@ import {
   ListTodo,
   Menu,
   Video,
+  CalendarClock,
   X
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
@@ -43,6 +44,7 @@ const adminIcons = {
   settings: Settings,
   clock: Clock,
   video: Video,
+  calendarClock: CalendarClock,
 };
 
 export function Sidebar() {
@@ -50,7 +52,7 @@ export function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const { data: session } = useSession();
   const { data: settings } = trpc.systemSetting.getAll.useQuery();
-  const adminNavigation = getAdminNavigation(session?.user?.roles);
+  const adminNavigation = getAdminNavigation(session?.user?.roles, settings);
   const { data: pendingConferenceCount } = trpc.meeting.pendingCount.useQuery(undefined, {
     enabled: hasAnyRole(session?.user?.roles, CONFERENCE_ADMIN_ROLES),
     refetchInterval: 60_000,

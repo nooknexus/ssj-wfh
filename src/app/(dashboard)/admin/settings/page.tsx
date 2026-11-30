@@ -106,7 +106,7 @@ export default function AdminSettingsPage() {
                 value={formData.working_time || "08:30"}
                 onChange={(e) => handleChange("working_time", e.target.value)}
               />
-              <p className="text-[10px] text-slate-500">ลงเวลาเข้างานหลังเวลานี้นับว่า &quot;สาย&quot; (ไม่นับ Onsite) และใช้เป็นเวลาเริ่มนับชั่วโมงทำงาน</p>
+              <p className="text-[10px] text-slate-500">ลงเวลาเข้างานหลังเวลานี้นับว่า &quot;สาย&quot; (ไม่นับ Onsite) และใช้เป็นเวลาเริ่มนับชั่วโมงทำงาน สำหรับผู้ที่ไม่มีรอบเหลื่อมเวลา</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="afternoon_start_time">เวลาเริ่มงานช่วงบ่าย</Label>
@@ -183,6 +183,38 @@ export default function AdminSettingsPage() {
                   checked={formData.require_office_radius === "true"}
                   onCheckedChange={() => handleToggle("require_office_radius")}
                 />
+              </div>
+              <div className="mt-3 p-3.5 bg-slate-50 rounded-lg border border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5 pr-3">
+                    <Label htmlFor="allow_flexible_hours" className="font-medium text-slate-800 text-sm cursor-pointer">
+                      อนุญาตให้เข้างานเหลื่อมเวลา
+                    </Label>
+                    <p className="text-xs text-slate-500">
+                      เปิดเมนู &quot;เวลาเริ่มงานรายบุคคล&quot; ให้ HR กำหนดเวลาเริ่มงานของแต่ละคน ผู้ที่มีรอบจะนับสายและนับ 8 ชั่วโมงจากเวลาของตัวเอง
+                      (ปิดสวิตช์แล้วรอบที่กำหนดไว้ยังมีผลกับวันในช่วงที่กำหนด)
+                    </p>
+                  </div>
+                  <Switch
+                    id="allow_flexible_hours"
+                    checked={formData.allow_flexible_hours === "true"}
+                    onCheckedChange={() => handleToggle("allow_flexible_hours")}
+                  />
+                </div>
+                {formData.allow_flexible_hours === "true" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="flexible_start_slots" className="text-sm">รอบเวลาเริ่มงานที่เลือกได้</Label>
+                    <Input
+                      id="flexible_start_slots"
+                      placeholder="07:30,08:00,08:30,09:00,09:30"
+                      value={formData.flexible_start_slots ?? ""}
+                      onChange={(e) => handleChange("flexible_start_slots", e.target.value)}
+                    />
+                    <p className="text-[10px] text-slate-500">
+                      ใส่เวลาแบบ HH:MM คั่นด้วยจุลภาค ลบรอบออกแล้ว คนที่ใช้รอบนั้นอยู่ไม่ได้รับผลกระทบ
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>

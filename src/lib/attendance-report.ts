@@ -65,6 +65,8 @@ export type MonthlyReportInput = {
   today: Date;
   isHolidayDate: (date: Date) => boolean;
   workingTime: string;
+  /** เวลาเริ่มงานของคนนี้ในแต่ละวัน (เข้างานเหลื่อมเวลา) ไม่ระบุ = workingTime */
+  startTimeOn?: (date: Date) => string;
   afternoonStart: string;
   attendance: ReportAttendance[];
   leaves: ReportLeave[];
@@ -196,7 +198,7 @@ export const buildMonthlyReportRow = (input: MonthlyReportInput): MonthlyReportR
       if (record.work_type === "official_trip") addDays(maps.officialTrip, day, 1);
       // ใบลาครึ่งวันจากระบบลาไม่รู้ว่าเช้าหรือบ่าย จึงให้ใช้เวลาตัดสายช่วงบ่าย
       const latePeriod = period ?? (leave === "half" ? "morning" : null);
-      const threshold = getLateThreshold(date, input.workingTime, input.afternoonStart, latePeriod);
+      const threshold = getLateThreshold(date, input.startTimeOn?.(date) ?? input.workingTime, input.afternoonStart, latePeriod);
       const exemptFromLate = record.work_type === "onsite" || record.work_type === "official_trip" || period === "full" || leave === "full";
       if (!exemptFromLate && record.check_in_time > threshold) addDays(maps.late, day, 1);
       // ลา/ไปราชการครึ่งบ่ายหรือเต็มวัน หรือมีใบลาจากระบบลา ไม่ต้องสแกนออก

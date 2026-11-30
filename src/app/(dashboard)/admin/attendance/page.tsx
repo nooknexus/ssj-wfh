@@ -307,9 +307,19 @@ export default function AdminAttendancePage() {
                     </TableCell>
                     <TableCell>
                       {record.check_in_time ? (
-                        <span className="font-medium text-slate-700">
-                          {format(new Date(record.check_in_time), "HH:mm")}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="font-medium text-slate-700">
+                            {format(new Date(record.check_in_time), "HH:mm")}
+                          </span>
+                          {"flexible_start_time" in record && record.flexible_start_time && (
+                            <span
+                              className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-sky-200"
+                              title="เข้างานเหลื่อมเวลา: นับสายจากเวลานี้"
+                            >
+                              เหลื่อม {record.flexible_start_time}
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-slate-400">-</span>
                       )}

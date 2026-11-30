@@ -9,6 +9,7 @@ import {
 import { getThaiHolidaysForRange, isHoliday } from "../utils/holidays";
 import { fetchPersonnelTypes } from "./personnel-type";
 import { formatThaiFullName } from "@/lib/person-name";
+import { loadStartTimeResolver } from "./work-schedule";
 
 export type MonthlyAttendanceReport = {
   departmentName: string;
@@ -29,7 +30,7 @@ export const buildMonthlyAttendanceReport = async (
   const monthEnd = new Date(params.year, params.month, 0, 23, 59, 59, 999);
   const userWhere = { department_id: params.departmentId };
 
-  const [department, users, attendance, leaves, exceptions, holidays, workingTime, afternoonStart] = await Promise.all([
+  const [department, users, attendance, leaves, exceptions, holidays, startTimeOn, afternoonStart] = await Promise.all([
     db.department.findUnique({ where: { id: params.departmentId }, select: { name: true } }),
     db.user.findMany({
       where: { ...userWhere, status: "active" },
@@ -49,7 +50,7 @@ export const buildMonthlyAttendanceReport = async (
       select: { user_id: true, date: true, type: true, period: true },
     }),
     getThaiHolidaysForRange(monthStart, monthEnd),
-    settingValue(db, "working_time", "08:30"),
+    loadStartTimeResolver(db, { from: monthStart, to: monthEnd, user: userWhere }),
     settingValue(db, "afternoon_start_time", DEFAULT_AFTERNOON_START),
   ]);
 
@@ -66,7 +67,8 @@ export const buildMonthlyAttendanceReport = async (
       month: params.month,
       today,
       isHolidayDate: (date) => isHoliday(date, holidays),
-      workingTime,
+      workingTime: startTimeOn(user.id, monthStart),
+      startTimeOn: (date) => startTimeOn(user.id, date),
       afternoonStart,
       attendance: attendance.filter((record) => record.user_id === user.id),
       leaves: leaves

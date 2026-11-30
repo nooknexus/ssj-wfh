@@ -25,6 +25,7 @@ const createDb = (departmentId: number | null) => {
       attendanceRecord: { findMany: vi.fn().mockResolvedValue([]) },
       leaveRequest: { findMany: vi.fn().mockResolvedValue([{ user_id: 2 }, { user_id: null }]) },
       attendanceException: { findMany: vi.fn().mockResolvedValue([]) },
+      workSchedule: { findMany: vi.fn().mockResolvedValue([]) },
       systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
     },
   };
@@ -74,6 +75,7 @@ describe("attendance.getMyMonthOverview", () => {
       attendanceRecord: { findMany: recordFindMany },
       leaveRequest: { findMany: leaveFindMany },
       attendanceException: { findMany: exceptionFindMany },
+      workSchedule: { findMany: vi.fn().mockResolvedValue([]) },
       systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
     };
 
@@ -177,6 +179,7 @@ describe("attendance.checkIn date before 07:00 (UTC is still the previous day)",
       db: {
         attendanceRecord: { findFirst: vi.fn().mockResolvedValue(null), create },
         attendanceException: { findMany: vi.fn().mockResolvedValue([]) },
+        workSchedule: { findMany: vi.fn().mockResolvedValue([]) },
         wfhRequest: { findFirst: wfhFindFirst },
         systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
         user: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -221,6 +224,7 @@ describe("office radius enforcement", () => {
       db: {
         attendanceRecord: { findFirst: vi.fn().mockResolvedValue(null), create },
         attendanceException: { findMany: vi.fn().mockResolvedValue([]) },
+        workSchedule: { findMany: vi.fn().mockResolvedValue([]) },
         wfhRequest: { findFirst: vi.fn().mockResolvedValue({ id: 3 }) },
         systemSetting: settingsDb(requireRadius),
         user: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -274,5 +278,71 @@ describe("office radius enforcement", () => {
     const onsite = checkOutDb("true", "onsite");
     await createCaller(["staff"], onsite.db).checkOut({ tasks: "งาน", ...FAR });
     expect(onsite.update).toHaveBeenCalled();
+  });
+});
+
+describe("flexible start time (เข้างานเหลื่อมเวลา)", () => {
+  const originalTz = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "Asia/Bangkok";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T02:12:00Z")); // 09:12 น. วันที่ 30 พ.ย. เวลาไทย
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    process.env.TZ = originalTz;
+  });
+
+  const schedule = (startTime: string) => ({
+    user_id: 9,
+    start_time: startTime,
+    effective_from: new Date("2026-11-01T00:00:00Z"),
+    effective_to: null,
+  });
+
+  const checkInDb = (schedules: unknown[]) => {
+    const create = vi.fn().mockResolvedValue({ id: 1 });
+    return {
+      create,
+      db: {
+        attendanceRecord: { findFirst: vi.fn().mockResolvedValue(null), create },
+        attendanceException: { findMany: vi.fn().mockResolvedValue([]) },
+        workSchedule: { findMany: vi.fn().mockResolvedValue(schedules) },
+        systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
+        user: { findUnique: vi.fn().mockResolvedValue(null) },
+      },
+    };
+  };
+
+  it("does not count a check-in before the person's own start time as late", async () => {
+    const { db, create } = checkInDb([schedule("09:30")]);
+    await createCaller(["staff"], db).checkIn({ workType: "office" });
+    expect(create.mock.calls[0][0].data.status).toBe("on_time");
+  });
+
+  it("still uses the central 08:30 for people without a slot", async () => {
+    const { db, create } = checkInDb([]);
+    await createCaller(["staff"], db).checkIn({ workType: "office" });
+    expect(create.mock.calls[0][0].data.status).toBe("late");
+  });
+
+  it("recomputes the history status from a slot set after check-in", async () => {
+    const record = {
+      id: 5,
+      user_id: 9,
+      date: new Date("2026-11-27T00:00:00Z"),
+      work_type: "office",
+      check_in_time: new Date("2026-11-27T02:00:00Z"), // 09:00 น.
+      status: "late",
+      photos: [],
+    };
+    const db = {
+      attendanceRecord: { findMany: vi.fn().mockResolvedValue([record]) },
+      attendanceException: { findMany: vi.fn().mockResolvedValue([]) },
+      workSchedule: { findMany: vi.fn().mockResolvedValue([schedule("09:00")]) },
+      systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
+    };
+    const [result] = await createCaller(["staff"], db).getHistory({ limit: 10 });
+    expect(result.status).toBe("on_time");
   });
 });

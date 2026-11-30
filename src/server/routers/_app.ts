@@ -11,6 +11,7 @@ import { weeklyPlanRouter } from "./weekly-plan";
 import { departmentRouter } from "./department";
 import { systemSettingRouter } from "./system-setting";
 import { dashboardRouter } from "./dashboard";
+import { workScheduleRouter } from "./work-schedule";
 
 export const appRouter = createTRPCRouter({
   healthcheck: publicProcedure.query(() => {
@@ -28,6 +29,7 @@ export const appRouter = createTRPCRouter({
   weeklyPlan: weeklyPlanRouter,
   department: departmentRouter,
   systemSetting: systemSettingRouter,
+  workSchedule: workScheduleRouter,
 });
 
 export type AppRouter = typeof appRouter;

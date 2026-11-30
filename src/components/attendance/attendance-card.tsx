@@ -82,6 +82,7 @@ export function AttendanceCard() {
   const { data: wfhRequests, isLoading: isWfhLoading } = trpc.wfh.getUserRequests.useQuery();
   const { data: settings } = trpc.systemSetting.getAll.useQuery();
   const { data: todayException } = trpc.attendanceException.getTodayApproved.useQuery();
+  const { data: myStartTime } = trpc.attendance.getMyStartTime.useQuery();
 
   const OFFICE_RADIUS_METERS = useMemo(() => {
     if (settings?.office_radius) {
@@ -294,7 +295,7 @@ export function AttendanceCard() {
   const workProgress = status?.check_in_time
     ? getWorkProgress(new Date(status.check_in_time), currentTime, {
         // ค่าว่างให้ใช้ค่าเริ่มต้น (เหมือนฝั่ง server)
-        workingTime: settings?.working_time || undefined,
+        workingTime: myStartTime?.startTime || settings?.working_time || undefined,
         afternoonStart: settings?.afternoon_start_time || undefined,
         exceptionPeriod: todayException?.period,
       })
@@ -319,6 +320,12 @@ export function AttendanceCard() {
               <p className="text-blue-100 font-medium">
                 {format(currentTime, "EEEEที่ d MMMM yyyy", { locale: th })}
               </p>
+              {myStartTime?.isFlexible && (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white">
+                  <Clock className="h-4 w-4" />
+                  เวลาเริ่มงานของคุณ {myStartTime.startTime} น. (เหลื่อมเวลา)
+                </p>
+              )}
             </div>
             <div className="text-right">
               <div className="text-4xl font-mono font-black mb-2 drop-shadow-md">

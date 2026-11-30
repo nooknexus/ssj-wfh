@@ -2,6 +2,7 @@ import { createTRPCRouter, protectedProcedure, publicProcedure, roleProcedure } 
 import { SYSTEM_ADMIN_ROLES } from "@/lib/roles";
 import { z } from "zod";
 import { APP_CONFIG } from "@/lib/constants";
+import { DEFAULT_START_TIME_SLOTS } from "@/lib/work-schedule";
 
 export const systemSettingRouter = createTRPCRouter({
   getAll: protectedProcedure.query(async ({ ctx }) => {
@@ -31,6 +32,8 @@ export const systemSettingRouter = createTRPCRouter({
       allow_manual_location: "true",
       require_checkout_tasks: "true",
       require_office_radius: "false",
+      allow_flexible_hours: "false",
+      flexible_start_slots: DEFAULT_START_TIME_SLOTS.join(","),
     };
 
     return { ...defaults, ...settingsMap };

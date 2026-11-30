@@ -140,6 +140,8 @@ model User {
   approved_wfh          WfhRequest[]          @relation("WfhApprover")
   attendance_exceptions AttendanceException[] @relation("ExceptionUser")
   approved_exceptions   AttendanceException[] @relation("ExceptionApprover")
+  work_schedules        WorkSchedule[]        @relation("WorkScheduleUser")
+  created_schedules     WorkSchedule[]        @relation("WorkScheduleCreator")
 
   @@map("users")
 }
@@ -435,4 +437,24 @@ model AttendanceException {
   @@index([user_id, date])
   @@index([date, status])
   @@map("attendance_exceptions")
+}
+
+/// เวลาเริ่มงานรายคน (เข้างานเหลื่อมเวลา) ตามช่วงวันที่มีผล คนที่ไม่มีรอบใช้ working_time ในตั้งค่าระบบ
+model WorkSchedule {
+  id             Int       @id @default(autoincrement())
+  user_id        Int
+  user           User      @relation("WorkScheduleUser", fields: [user_id], references: [id])
+  /// เวลาเริ่มงาน "HH:MM"
+  start_time     String    @db.VarChar(5)
+  effective_from DateTime  @db.Date
+  /// วันสิ้นสุด (รวมวันนั้น) ว่าง = ไม่มีกำหนด
+  effective_to   DateTime? @db.Date
+  note           String?   @db.VarChar(255)
+  created_by     Int?
+  creator        User?     @relation("WorkScheduleCreator", fields: [created_by], references: [id])
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  @@index([user_id, effective_from])
+  @@map("work_schedules")
 }

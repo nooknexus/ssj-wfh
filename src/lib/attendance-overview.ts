@@ -18,6 +18,8 @@ export type TodayOverviewInput = {
   exceptions: readonly { user_id: number; period: DayPeriod; type: ExceptionType }[];
   date: Date;
   workingTime: string;
+  /** เวลาเริ่มงานของแต่ละคนในวันนี้ (เข้างานเหลื่อมเวลา) ไม่ระบุ = workingTime */
+  startTimeOf?: (userId: number) => string;
   afternoonStart: string;
   isHoliday: boolean;
   office: { lat: number; lng: number; radius: number };
@@ -75,7 +77,7 @@ export const summarizeTodayAttendance = (input: TodayOverviewInput): TodayOvervi
     const record = recordByUser.get(userId);
 
     if (record?.check_in_time) {
-      const threshold = getLateThreshold(input.date, input.workingTime, input.afternoonStart, period);
+      const threshold = getLateThreshold(input.date, input.startTimeOf?.(userId) ?? input.workingTime, input.afternoonStart, period);
       const isLate = record.work_type !== "onsite" && !input.isHoliday && record.check_in_time > threshold;
       summary[isLate ? "late" : "onTime"] += 1;
 
@@ -109,6 +111,8 @@ export type MonthToDateInput = {
   exceptions: readonly { date: Date; period: DayPeriod; type: ExceptionType }[];
   isHolidayDate: (date: Date) => boolean;
   workingTime: string;
+  /** เวลาเริ่มงานของผู้ใช้คนนี้ในแต่ละวัน (เข้างานเหลื่อมเวลา) ไม่ระบุ = workingTime */
+  startTimeOn?: (date: Date) => string;
   afternoonStart: string;
   office: TodayOverviewInput["office"];
 };
@@ -135,7 +139,7 @@ export const summarizeMonthToDate = (input: MonthToDateInput): TodayOverview => 
       onLeaveUserIds: input.leaves.some((leave) => dayKey(leave.start_date) <= key && key <= dayKey(leave.end_date)) ? [0] : [],
       exceptions: input.exceptions.filter((exception) => dayKey(exception.date) === key).map((exception) => ({ user_id: 0, period: exception.period, type: exception.type })),
       date: day,
-      workingTime: input.workingTime,
+      workingTime: input.startTimeOn?.(day) ?? input.workingTime,
       afternoonStart: input.afternoonStart,
       isHoliday: false,
       office: input.office,

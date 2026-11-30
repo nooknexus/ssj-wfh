@@ -188,3 +188,18 @@ describe("countPersonnelTypes", () => {
     ]);
   });
 });
+
+describe("buildMonthlyReportRow with a flexible start time", () => {
+  it("should judge lateness by the person's own start time on each day", () => {
+    const row = buildMonthlyReportRow(base({
+      // รอบ 09:30 เฉพาะวันที่ 1–5 หลังจากนั้นใช้ 08:30
+      startTimeOn: (date) => (date.getDate() <= 5 ? "09:30" : "08:30"),
+      attendance: [
+        { date: dbDate(10, 1), check_in_time: local(1, 9, 20), check_out_time: local(1, 17, 30), work_type: "office" },
+        { date: dbDate(10, 2), check_in_time: local(2, 9, 40), check_out_time: local(2, 17, 40), work_type: "office" },
+        { date: dbDate(10, 6), check_in_time: local(6, 9, 20), check_out_time: local(6, 17, 0), work_type: "office" },
+      ],
+    }));
+    expect(row.columns.late).toEqual({ days: [2, 6], total: 2 });
+  });
+});

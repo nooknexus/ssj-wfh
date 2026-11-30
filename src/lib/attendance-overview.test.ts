@@ -188,3 +188,17 @@ describe("summarizeMonthToDate", () => {
     expect(summary).toMatchObject({ total: 8, notCheckedIn: 7 });
   });
 });
+
+describe("flexible start times", () => {
+  it("should judge each person by their own start time today", () => {
+    const summary = summarizeTodayAttendance(baseInput({
+      userIds: [1, 2],
+      records: [
+        { user_id: 1, work_type: "office", check_in_time: at("09:10"), ...NEAR },
+        { user_id: 2, work_type: "office", check_in_time: at("09:10"), ...NEAR },
+      ],
+      startTimeOf: (userId) => (userId === 1 ? "09:30" : "08:30"),
+    }));
+    expect(summary).toMatchObject({ onTime: 1, late: 1 });
+  });
+});

@@ -245,4 +245,13 @@ describe("resolveAttendanceReportScope", () => {
   it("should show the attendance report menu to leaders only", () => {
     expect(getAdminNavigation(["leader"]).map((item) => item.href)).toEqual(["/admin/attendance"]);
   });
+
+  it("should show the work schedule menu only while flexible hours are allowed", () => {
+    expect(getAdminNavigation(["leader"], { allow_flexible_hours: "false" }).map((item) => item.href)).toEqual(["/admin/attendance"]);
+    expect(getAdminNavigation(["leader"], { allow_flexible_hours: "true" }).map((item) => item.href)).toEqual([
+      "/admin/attendance",
+      "/admin/work-schedules",
+    ]);
+    expect(getAdminNavigation(["itadmin"], { allow_flexible_hours: "true" }).map((item) => item.href)).not.toContain("/admin/work-schedules");
+  });
 });

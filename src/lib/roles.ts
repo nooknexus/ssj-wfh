@@ -10,8 +10,10 @@ export type AssignableRole = Exclude<AppRole, "staff">;
 
 type AdminNavItem = {
   href: string;
-  icon: "users" | "building2" | "fileText" | "settings" | "clock" | "video";
+  icon: "users" | "building2" | "fileText" | "settings" | "clock" | "video" | "calendarClock";
   name: string;
+  /** แสดงเฉพาะเมื่อตั้งค่าระบบนี้เป็น "true" */
+  setting?: string;
 };
 
 /** เรียงจากสิทธิ์สูงสุดไปต่ำสุด */
@@ -32,6 +34,8 @@ export const WFH_APPROVER_ROLES: AppRole[] = ["superadmin", "hradmin", "leader"]
 export const ATTENDANCE_REPORT_ROLES: AppRole[] = ["superadmin", "hradmin", "leader"];
 /** เข้าเขต /admin ได้ (สิทธิ์รายหน้าตรวจซ้ำใน layout ของแต่ละหน้า) */
 export const ADMIN_AREA_ROLES: AppRole[] = ["superadmin", "itadmin", "hradmin", "leader"];
+/** ดูเวลาเริ่มงานรายบุคคล (leader เห็นเฉพาะกลุ่มงานตัวเอง) ส่วนการกำหนดรอบใช้ HR_ROLES */
+export const WORK_SCHEDULE_VIEW_ROLES: AppRole[] = ATTENDANCE_REPORT_ROLES;
 /** จัดการลิงก์ Web Conference และอนุมัติการจอง */
 export const CONFERENCE_ADMIN_ROLES: AppRole[] = ["superadmin", "itadmin"];
 
@@ -48,6 +52,7 @@ export const ADMIN_NAV_BY_ROLE: Partial<Record<AppRole, AdminNavItem[]>> = {
     { name: "จัดการผู้ใช้งาน", href: "/admin/users", icon: "users" },
     { name: "จัดการกลุ่มงาน", href: "/admin/departments", icon: "building2" },
     { name: "รายการลงเวลา", href: "/admin/attendance", icon: "clock" },
+    { name: "เวลาเริ่มงานรายบุคคล", href: "/admin/work-schedules", icon: "calendarClock", setting: "allow_flexible_hours" },
     { name: "รายการลาทั้งหมด", href: "/admin/leaves", icon: "fileText" },
     { name: "จัดการ Web Conference", href: "/admin/meeting", icon: "video" },
     { name: "ตั้งค่าระบบ", href: "/admin/settings", icon: "settings" },
@@ -56,10 +61,12 @@ export const ADMIN_NAV_BY_ROLE: Partial<Record<AppRole, AdminNavItem[]>> = {
     { name: "จัดการผู้ใช้งาน", href: "/admin/users", icon: "users" },
     { name: "จัดการกลุ่มงาน", href: "/admin/departments", icon: "building2" },
     { name: "รายการลงเวลา", href: "/admin/attendance", icon: "clock" },
+    { name: "เวลาเริ่มงานรายบุคคล", href: "/admin/work-schedules", icon: "calendarClock", setting: "allow_flexible_hours" },
     { name: "รายการลาทั้งหมด", href: "/admin/leaves", icon: "fileText" },
   ],
   leader: [
     { name: "รายการลงเวลา", href: "/admin/attendance", icon: "clock" },
+    { name: "เวลาเริ่มงานรายบุคคล", href: "/admin/work-schedules", icon: "calendarClock", setting: "allow_flexible_hours" },
   ],
   itadmin: [
     { name: "จัดการผู้ใช้งาน", href: "/admin/users", icon: "users" },
@@ -98,11 +105,18 @@ export const getRoleLabel = (role?: string): string => {
 export const getRoleLabels = (roles?: readonly string[]): string[] =>
   normalizeRoles(roles).map((role) => ROLE_LABELS[role]);
 
-/** รวมเมนู admin ของทุกบทบาท ตัดรายการซ้ำตาม href โดยคงลำดับของบทบาทที่สูงกว่า */
-export const getAdminNavigation = (roles?: readonly string[]): AdminNavItem[] => {
+/**
+ * รวมเมนู admin ของทุกบทบาท ตัดรายการซ้ำตาม href โดยคงลำดับของบทบาทที่สูงกว่า
+ * เมนูที่ผูกกับตั้งค่าระบบ (เช่น เข้างานเหลื่อมเวลา) แสดงเฉพาะเมื่อเปิดไว้
+ */
+export const getAdminNavigation = (
+  roles?: readonly string[],
+  settings?: Record<string, string>,
+): AdminNavItem[] => {
   const seen = new Set<string>();
   return normalizeRoles(roles)
     .flatMap((role) => ADMIN_NAV_BY_ROLE[role] ?? [])
+    .filter((item) => !item.setting || settings?.[item.setting] === "true")
     .filter((item) => !seen.has(item.href) && Boolean(seen.add(item.href)));
 };
 

@@ -19,6 +19,7 @@ import { buildMonthlyAttendanceReport } from "../services/monthly-attendance-rep
 import { parseReportMonth } from "@/lib/attendance-report";
 import { distanceInMeters, summarizeMonthToDate, summarizeTodayAttendance } from "@/lib/attendance-overview";
 import { isCheckoutTasksRequired, isOfficeRadiusRequired } from "@/lib/attendance-utils";
+import { getDefaultWorkingTime, loadStartTimeResolver, resolveStartTime } from "../services/work-schedule";
 
 const getTimeSetting = async (db: Pick<PrismaClient, "systemSetting">, key: string, fallback: string) =>
   (await db.systemSetting.findUnique({ where: { setting_key: key } }))?.setting_value || fallback;
@@ -64,6 +65,17 @@ export const attendanceRouter = createTRPCRouter({
         photos: true,
       },
     });
+  }),
+
+  // เวลาเริ่มงานของตัวเองวันนี้ (รอบเหลื่อมเวลา หรือเวลาเริ่มงานกลาง)
+  getMyStartTime: protectedProcedure.query(async ({ ctx }) => {
+    const userId = Number(ctx.session.user.id);
+    const today = new Date();
+    const [defaultTime, startTime] = await Promise.all([
+      getDefaultWorkingTime(ctx.db),
+      resolveStartTime(ctx.db, userId, today),
+    ]);
+    return { startTime, isFlexible: startTime !== defaultTime };
   }),
 
   // ลงเวลาเข้างาน
@@ -112,7 +124,7 @@ export const attendanceRouter = createTRPCRouter({
       if (input.workType !== "onsite") {
         const threshold = getLateThreshold(
           today,
-          await getTimeSetting(ctx.db, "working_time", "08:30"),
+          await resolveStartTime(ctx.db, userId, today),
           await getTimeSetting(ctx.db, "afternoon_start_time", DEFAULT_AFTERNOON_START),
           approvedException?.period,
         );
@@ -268,7 +280,7 @@ export const attendanceRouter = createTRPCRouter({
     .input(z.object({ limit: z.number().default(30) }))
     .query(async ({ ctx, input }) => {
       const userId = parseInt((ctx.session.user as any).id);
-      return ctx.db.attendanceRecord.findMany({
+      const records = await ctx.db.attendanceRecord.findMany({
         where: {
           user_id: userId,
         },
@@ -279,6 +291,29 @@ export const attendanceRouter = createTRPCRouter({
           date: "desc",
         },
         take: input.limit,
+      });
+      if (records.length === 0) return records;
+
+      // คำนวณสายใหม่ตามรอบเวลาที่มีผลในวันนั้น (รอบเหลื่อมเวลาอาจถูกกำหนดย้อนหลังหลังจากกดเข้างานไปแล้ว)
+      const from = startOfDay(records[records.length - 1].date);
+      const to = endOfDay(records[0].date);
+      const [startTimeOn, afternoonStart, exceptions] = await Promise.all([
+        loadStartTimeResolver(ctx.db, { from, to, userId }),
+        getTimeSetting(ctx.db, "afternoon_start_time", DEFAULT_AFTERNOON_START),
+        ctx.db.attendanceException.findMany({
+          where: { user_id: userId, status: "approved", date: { gte: from, lte: to } },
+          select: { date: true, period: true },
+        }),
+      ]);
+
+      return records.map((record) => {
+        if (!record.check_in_time || (record.status !== "on_time" && record.status !== "late")) return record;
+        const period = mergeApprovedPeriods(
+          exceptions.filter((exception) => isSameDay(exception.date, record.date)).map((exception) => exception.period),
+        );
+        const threshold = getLateThreshold(record.date, startTimeOn(userId, record.date), afternoonStart, period);
+        const isLate = record.work_type !== "onsite" && record.check_in_time > threshold;
+        return { ...record, status: isLate ? ("late" as const) : ("on_time" as const) };
       });
     }),
 
@@ -318,7 +353,7 @@ export const attendanceRouter = createTRPCRouter({
     const start = startOfDay(today);
     const end = endOfDay(today);
 
-    const [users, records, leaves, exceptions, holidays, workingTime, afternoonStart, officeLat, officeLng, officeRadius] =
+    const [users, records, leaves, exceptions, holidays, startTimeOn, afternoonStart, officeLat, officeLng, officeRadius] =
       await Promise.all([
         ctx.db.user.findMany({ where: { status: "active", ...inScope }, select: { id: true } }),
         ctx.db.attendanceRecord.findMany({
@@ -339,7 +374,7 @@ export const attendanceRouter = createTRPCRouter({
           select: { user_id: true, period: true, type: true },
         }),
         getThaiHolidaysForRange(today, today),
-        getTimeSetting(ctx.db, "working_time", "08:30"),
+        loadStartTimeResolver(ctx.db, { from: today, to: today, user: inScope }),
         getTimeSetting(ctx.db, "afternoon_start_time", DEFAULT_AFTERNOON_START),
         getTimeSetting(ctx.db, "office_lat", "16.8173716"),
         getTimeSetting(ctx.db, "office_lng", "100.2584649"),
@@ -356,7 +391,8 @@ export const attendanceRouter = createTRPCRouter({
       onLeaveUserIds: leaves.flatMap((leave) => (leave.user_id == null ? [] : [leave.user_id])),
       exceptions,
       date: today,
-      workingTime,
+      workingTime: startTimeOn(0, today),
+      startTimeOf: (userId) => startTimeOn(userId, today),
       afternoonStart,
       isHoliday: isWeekend(today) || isHoliday(today, holidays),
       office: { lat: parseFloat(officeLat), lng: parseFloat(officeLng), radius: parseInt(officeRadius) || 100 },
@@ -370,7 +406,7 @@ export const attendanceRouter = createTRPCRouter({
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     const end = endOfDay(today);
 
-    const [records, leaves, exceptions, holidays, workingTime, afternoonStart, officeLat, officeLng, officeRadius] =
+    const [records, leaves, exceptions, holidays, startTimeOn, afternoonStart, officeLat, officeLng, officeRadius] =
       await Promise.all([
         ctx.db.attendanceRecord.findMany({
           where: { user_id: userId, date: { gte: monthStart, lte: end } },
@@ -385,7 +421,7 @@ export const attendanceRouter = createTRPCRouter({
           select: { date: true, period: true, type: true },
         }),
         getThaiHolidaysForRange(monthStart, today),
-        getTimeSetting(ctx.db, "working_time", "08:30"),
+        loadStartTimeResolver(ctx.db, { from: monthStart, to: today, userId }),
         getTimeSetting(ctx.db, "afternoon_start_time", DEFAULT_AFTERNOON_START),
         getTimeSetting(ctx.db, "office_lat", "16.8173716"),
         getTimeSetting(ctx.db, "office_lng", "100.2584649"),
@@ -402,7 +438,8 @@ export const attendanceRouter = createTRPCRouter({
       leaves,
       exceptions,
       isHolidayDate: (date) => isHoliday(date, holidays),
-      workingTime,
+      workingTime: startTimeOn(userId, today),
+      startTimeOn: (date) => startTimeOn(userId, date),
       afternoonStart,
       office: { lat: parseFloat(officeLat), lng: parseFloat(officeLng), radius: parseInt(officeRadius) || 100 },
     });
@@ -479,11 +516,15 @@ export const attendanceRouter = createTRPCRouter({
         }
       });
 
-      // ดึงเวลาเริ่มงานจากระบบ
-      const workingTimeSetting = await ctx.db.systemSetting.findUnique({
-        where: { setting_key: "working_time" }
-      });
-      const workingTime = workingTimeSetting?.setting_value || "08:30";
+      // เวลาเริ่มงานของแต่ละคนในแต่ละวัน (รอบเหลื่อมเวลา หรือเวลาเริ่มงานกลาง)
+      const [defaultStartTime, startTimeOn] = await Promise.all([
+        getDefaultWorkingTime(ctx.db),
+        loadStartTimeResolver(ctx.db, {
+          from: startDate,
+          to: endDate,
+          ...(departmentId ? { user: { department_id: departmentId } } : {}),
+        }),
+      ]);
       const afternoonStart = await getTimeSetting(ctx.db, "afternoon_start_time", DEFAULT_AFTERNOON_START);
 
       // ดึงข้อมูลพิกัดสำนักงาน
@@ -551,7 +592,8 @@ export const attendanceRouter = createTRPCRouter({
           
           const dayExceptions = userExceptions.filter(e => isSameDay(e.date, date));
           const exceptionPeriod = mergeApprovedPeriods(dayExceptions.map(e => e.period));
-          const onTimeThreshold = getLateThreshold(date, workingTime, afternoonStart, exceptionPeriod);
+          const startTime = startTimeOn(user.id, date);
+          const onTimeThreshold = getLateThreshold(date, startTime, afternoonStart, exceptionPeriod);
 
           if (attendance) {
             const checkInTime = attendance.check_in_time ? new Date(attendance.check_in_time) : null;
@@ -581,6 +623,8 @@ export const attendanceRouter = createTRPCRouter({
               check_in_time: attendance.check_in_time,
               check_out_time: (checkInTime?.getTime() === checkOutTime?.getTime()) ? null : attendance.check_out_time,
               status: finalStatus,
+              // รอบเหลื่อมเวลา (แสดงเป็นป้ายในรายงาน) null = ใช้เวลาเริ่มงานกลาง
+              flexible_start_time: startTime === defaultStartTime ? null : startTime,
               tasks: attendance.tasks || "-",
               remark: attendance.remark,
               check_in_lat: attendance.check_in_lat,

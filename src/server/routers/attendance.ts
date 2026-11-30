@@ -17,11 +17,32 @@ import {
 import { findApprovedExceptionForDay } from "../services/attendance-exception";
 import { buildMonthlyAttendanceReport } from "../services/monthly-attendance-report";
 import { parseReportMonth } from "@/lib/attendance-report";
-import { summarizeMonthToDate, summarizeTodayAttendance } from "@/lib/attendance-overview";
-import { isCheckoutTasksRequired } from "@/lib/attendance-utils";
+import { distanceInMeters, summarizeMonthToDate, summarizeTodayAttendance } from "@/lib/attendance-overview";
+import { isCheckoutTasksRequired, isOfficeRadiusRequired } from "@/lib/attendance-utils";
 
 const getTimeSetting = async (db: Pick<PrismaClient, "systemSetting">, key: string, fallback: string) =>
   (await db.systemSetting.findUnique({ where: { setting_key: key } }))?.setting_value || fallback;
+
+/** เมื่อเปิด "ลงเวลาเข้าสำนักงานได้เฉพาะในรัศมี": คืนข้อความเมื่อพิกัดอยู่นอกรัศมีหรือไม่มีพิกัด */
+const findOfficeRadiusProblem = async (
+  db: Pick<PrismaClient, "systemSetting">,
+  lat: number | undefined,
+  lng: number | undefined,
+): Promise<string | null> => {
+  const setting = await db.systemSetting.findUnique({ where: { setting_key: "require_office_radius" } });
+  if (!isOfficeRadiusRequired(setting?.setting_value)) return null;
+  if (lat == null || lng == null) return "ไม่พบพิกัดของคุณ กรุณาเปิด GPS แล้วลองใหม่อีกครั้ง";
+  const [officeLat, officeLng, officeRadius] = await Promise.all([
+    getTimeSetting(db, "office_lat", "16.8173716"),
+    getTimeSetting(db, "office_lng", "100.2584649"),
+    getTimeSetting(db, "office_radius", "100"),
+  ]);
+  const radius = parseInt(officeRadius) || 100;
+  const distance = distanceInMeters(lat, lng, parseFloat(officeLat), parseFloat(officeLng));
+  return distance > radius
+    ? `คุณอยู่นอกรัศมีสำนักงาน (ห่าง ${Math.round(distance)} ม. เกินรัศมี ${radius} ม.) จึงลงเวลาแบบเข้าสำนักงานไม่ได้`
+    : null;
+};
 
 export const attendanceRouter = createTRPCRouter({
   // ตรวจสอบสถานะการลงเวลาของวันนี้
@@ -79,6 +100,11 @@ export const attendanceRouter = createTRPCRouter({
       const approvedException = await findApprovedExceptionForDay(ctx.db, userId, today);
       if (blocksCheckIn(approvedException?.period)) {
         throw new Error("วันนี้ได้รับอนุมัติลาหรือไปราชการเต็มวันแล้ว ไม่ต้องลงเวลา");
+      }
+
+      if (input.workType === "office") {
+        const radiusProblem = await findOfficeRadiusProblem(ctx.db, input.lat, input.lng);
+        if (radiusProblem) throw new TRPCError({ code: "BAD_REQUEST", message: radiusProblem });
       }
 
       // ตรวจสอบสถานะ (หลังเวลาเริ่มงานถือว่าสาย) ยกเว้น onsite จะไม่ถือว่าสาย
@@ -185,6 +211,11 @@ export const attendanceRouter = createTRPCRouter({
 
       if (existing.check_out_time) {
         throw new Error("วันนี้คุณลงเวลาออกงานไปแล้ว");
+      }
+
+      if (existing.work_type === "office") {
+        const radiusProblem = await findOfficeRadiusProblem(ctx.db, input.lat, input.lng);
+        if (radiusProblem) throw new TRPCError({ code: "BAD_REQUEST", message: radiusProblem });
       }
 
       const tasks = input.tasks?.trim() || null;

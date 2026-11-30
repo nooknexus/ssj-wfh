@@ -30,6 +30,7 @@ export const systemSettingRouter = createTRPCRouter({
       office_lng: "100.2584649",
       allow_manual_location: "true",
       require_checkout_tasks: "true",
+      require_office_radius: "false",
     };
 
     return { ...defaults, ...settingsMap };

@@ -13,7 +13,7 @@ import { startOfDay } from "date-fns";
 import { MapPin, Clock, Camera, CheckCircle2, AlertCircle, Lightbulb } from "lucide-react";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
-import { formatWorkedDuration, getWorkProgress, isCheckoutTasksRequired, isManualLocationAllowed } from "@/lib/attendance-utils";
+import { formatWorkedDuration, getWorkProgress, isCheckoutTasksRequired, isManualLocationAllowed, isOfficeRadiusRequired } from "@/lib/attendance-utils";
 import { accuracyLevel, isLikelyNetworkFix, sampleBestPosition } from "@/lib/geolocation";
 import { GpsHint } from "@/components/attendance/gps-hint";
 import { DAY_PERIOD_LABELS, EXCEPTION_TYPE_LABELS } from "@/lib/attendance-exception";
@@ -178,6 +178,11 @@ export function AttendanceCard() {
     if (distance === null) return false;
     return distance <= OFFICE_RADIUS_METERS;
   }, [distance, OFFICE_RADIUS_METERS]);
+
+  // เปิด "ลงเวลาเข้าสำนักงานได้เฉพาะในรัศมี": งานแบบ Office นอกรัศมีกดลงเวลาไม่ได้ (server ตรวจซ้ำ)
+  const requireOfficeRadius = isOfficeRadiusRequired(settings?.require_office_radius);
+  const isBlockedByRadius = (type?: string | null) =>
+    requireOfficeRadius && type === "office" && Boolean(location) && !isGettingLocation && !isInArea;
 
   const fetchLocation = (onSuccess?: (loc: { lat: number; lng: number }) => void) => {
     if (!navigator.geolocation) {
@@ -510,12 +515,15 @@ export function AttendanceCard() {
                     "w-full py-9 text-xl font-black rounded-2xl shadow-xl transition-all active:scale-[0.98] border-b-4",
                     isInArea 
                       ? "bg-emerald-600 hover:bg-emerald-700 border-emerald-800 text-white shadow-emerald-100" 
-                      : "bg-blue-600 hover:bg-blue-700 border-blue-800 text-white shadow-blue-100"
+                      : "bg-blue-600 hover:bg-blue-700 border-blue-800 text-white shadow-blue-100",
+                    isBlockedByRadius(workType) && "bg-slate-400 hover:bg-slate-400 border-slate-500 shadow-none"
                   )}
                   onClick={handleCheckIn}
-                  disabled={checkInMutation.isPending || isGettingLocation}
+                  disabled={checkInMutation.isPending || isGettingLocation || isBlockedByRadius(workType)}
                 >
-                  {isGettingLocation ? (
+                  {isBlockedByRadius(workType) ? (
+                    "อยู่นอกรัศมีสำนักงาน ลงเวลาไม่ได้"
+                  ) : isGettingLocation ? (
                     <div className="flex items-center gap-2">
                       <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       กำลังดึงพิกัด...
@@ -664,11 +672,16 @@ export function AttendanceCard() {
 
                 <Button
                   size="lg"
-                  className="w-full py-8 text-xl font-black rounded-2xl shadow-lg bg-rose-600 hover:bg-rose-700 active:scale-95 transition-all"
+                  className={cn(
+                    "w-full py-8 text-xl font-black rounded-2xl shadow-lg bg-rose-600 hover:bg-rose-700 active:scale-95 transition-all",
+                    isBlockedByRadius(status?.work_type) && "bg-slate-400 hover:bg-slate-400 shadow-none"
+                  )}
                   onClick={handleCheckOut}
-                  disabled={checkOutMutation.isPending || isGettingLocation}
+                  disabled={checkOutMutation.isPending || isGettingLocation || isBlockedByRadius(status?.work_type)}
                 >
-                  {isGettingLocation ? "กำลังดึงพิกัด..." : checkOutMutation.isPending ? "กำลังบันทึก..." : "ลงเวลาออกงาน"}
+                  {isBlockedByRadius(status?.work_type)
+                    ? "อยู่นอกรัศมีสำนักงาน ลงเวลาไม่ได้"
+                    : isGettingLocation ? "กำลังดึงพิกัด..." : checkOutMutation.isPending ? "กำลังบันทึก..." : "ลงเวลาออกงาน"}
                 </Button>
               </div>
             </div>

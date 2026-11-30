@@ -11,6 +11,10 @@ export const isManualLocationAllowed = (settingValue?: string | null): boolean =
 export const isCheckoutTasksRequired = (settingValue?: string | null): boolean =>
   (settingValue ?? "").toLowerCase() !== "false";
 
+/** ลงเวลาแบบเข้าสำนักงานได้เฉพาะในรัศมี: เปิดเฉพาะเมื่อตั้งค่าเป็น "true" (ไม่มีค่า = ไม่บังคับ) */
+export const isOfficeRadiusRequired = (settingValue?: string | null): boolean =>
+  (settingValue ?? "").toLowerCase() === "true";
+
 export const DEFAULT_WORKING_TIME = "08:30";
 export const WORK_DAY_HOURS = 8;
 /** วันที่ลา/ไปราชการครึ่งวัน (ช่วงเช้า 08:30–12:00 หรือช่วงบ่าย 13:00–16:30) */

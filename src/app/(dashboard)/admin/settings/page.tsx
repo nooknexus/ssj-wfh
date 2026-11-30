@@ -169,6 +169,21 @@ export default function AdminSettingsPage() {
                   onCheckedChange={() => handleToggle("require_checkout_tasks")}
                 />
               </div>
+              <div className="mt-3 flex items-center justify-between p-3.5 bg-slate-50 rounded-lg border border-slate-100">
+                <div className="space-y-0.5 pr-3">
+                  <Label htmlFor="require_office_radius" className="font-medium text-slate-800 text-sm cursor-pointer">
+                    ลงเวลาเข้าสำนักงานได้เฉพาะในรัศมี
+                  </Label>
+                  <p className="text-xs text-slate-500">
+                    ลงเวลาเข้า/ออกงานแบบ &quot;Office&quot; ได้เฉพาะเมื่ออยู่ในรัศมีสำนักงาน (WFH และ Onsite ลงเวลาได้ทุกที่) แนะนำให้ปิดการปักพิกัดแบบแมนนวลด้วย เพื่อไม่ให้ปักหมุดในสำนักงานแทนได้
+                  </p>
+                </div>
+                <Switch
+                  id="require_office_radius"
+                  checked={formData.require_office_radius === "true"}
+                  onCheckedChange={() => handleToggle("require_office_radius")}
+                />
+              </div>
             </div>
           </CardContent>
         </Card>

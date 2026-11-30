@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatWorkedDuration, getWorkProgress, isCheckoutTasksRequired, isManualLocationAllowed } from "./attendance-utils";
+import { formatWorkedDuration, getWorkProgress, isCheckoutTasksRequired, isManualLocationAllowed, isOfficeRadiusRequired } from "./attendance-utils";
 
 describe("isManualLocationAllowed", () => {
   it("should return true when setting is undefined or null", () => {
@@ -106,5 +106,15 @@ describe("isCheckoutTasksRequired", () => {
     expect(isCheckoutTasksRequired("true")).toBe(true);
     expect(isCheckoutTasksRequired("false")).toBe(false);
     expect(isCheckoutTasksRequired("FALSE")).toBe(false);
+  });
+});
+
+describe("isOfficeRadiusRequired", () => {
+  it("should only enforce the office radius when switched on", () => {
+    expect(isOfficeRadiusRequired(undefined)).toBe(false);
+    expect(isOfficeRadiusRequired(null)).toBe(false);
+    expect(isOfficeRadiusRequired("false")).toBe(false);
+    expect(isOfficeRadiusRequired("true")).toBe(true);
+    expect(isOfficeRadiusRequired("TRUE")).toBe(true);
   });
 });

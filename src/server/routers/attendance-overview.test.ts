@@ -203,3 +203,76 @@ describe("attendance.checkIn date before 07:00 (UTC is still the previous day)",
     expect(where.start_date.lte.getTime()).toBeGreaterThanOrEqual(new Date("2026-11-23T00:00:00Z").getTime());
   });
 });
+
+describe("office radius enforcement", () => {
+  // สำนักงานค่าเริ่มต้น 16.8173716, 100.2584649 รัศมี 100 ม.
+  const NEAR = { lat: 16.8174, lng: 100.2585 };
+  const FAR = { lat: 16.8273716, lng: 100.2584649 }; // ห่างราว 1.1 กม.
+
+  const settingsDb = (requireRadius: string | null) => ({
+    findUnique: vi.fn(({ where }: { where: { setting_key: string } }) =>
+      Promise.resolve(where.setting_key === "require_office_radius" && requireRadius !== null ? { setting_value: requireRadius } : null),
+    ),
+  });
+  const checkInDb = (requireRadius: string | null) => {
+    const create = vi.fn().mockResolvedValue({ id: 1 });
+    return {
+      create,
+      db: {
+        attendanceRecord: { findFirst: vi.fn().mockResolvedValue(null), create },
+        attendanceException: { findMany: vi.fn().mockResolvedValue([]) },
+        wfhRequest: { findFirst: vi.fn().mockResolvedValue({ id: 3 }) },
+        systemSetting: settingsDb(requireRadius),
+        user: { findUnique: vi.fn().mockResolvedValue(null) },
+      },
+    };
+  };
+  const checkOutDb = (requireRadius: string | null, workType = "office") => {
+    const update = vi.fn().mockResolvedValue({ id: 4 });
+    return {
+      update,
+      db: {
+        attendanceRecord: { findFirst: vi.fn().mockResolvedValue({ id: 4, check_out_time: null, work_type: workType }), update },
+        systemSetting: settingsDb(requireRadius),
+        user: { findUnique: vi.fn().mockResolvedValue(null) },
+      },
+    };
+  };
+
+  it("lets office check-ins through from anywhere while the switch is off", async () => {
+    const { db, create } = checkInDb(null);
+    await createCaller(["staff"], db).checkIn({ workType: "office", ...FAR });
+    expect(create).toHaveBeenCalled();
+  });
+
+  it("refuses an office check-in outside the radius when the switch is on", async () => {
+    const { db, create } = checkInDb("true");
+    await expect(createCaller(["staff"], db).checkIn({ workType: "office", ...FAR })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an office check-in without coordinates when the switch is on", async () => {
+    const { db } = checkInDb("true");
+    await expect(createCaller(["staff"], db).checkIn({ workType: "office" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("accepts an office check-in inside the radius and any WFH check-in", async () => {
+    const inside = checkInDb("true");
+    await createCaller(["staff"], inside.db).checkIn({ workType: "office", ...NEAR });
+    expect(inside.create).toHaveBeenCalled();
+
+    const wfh = checkInDb("true");
+    await createCaller(["staff"], wfh.db).checkIn({ workType: "wfh", ...FAR });
+    expect(wfh.create).toHaveBeenCalled();
+  });
+
+  it("refuses an office check-out outside the radius but not an onsite one", async () => {
+    const office = checkOutDb("true");
+    await expect(createCaller(["staff"], office.db).checkOut({ tasks: "งาน", ...FAR })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(office.update).not.toHaveBeenCalled();
+
+    const onsite = checkOutDb("true", "onsite");
+    await createCaller(["staff"], onsite.db).checkOut({ tasks: "งาน", ...FAR });
+    expect(onsite.update).toHaveBeenCalled();
+  });
+});

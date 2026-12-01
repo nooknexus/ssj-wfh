@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { AttendanceCard } from "@/components/attendance/attendance-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -8,13 +10,18 @@ import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
 import { format } from "date-fns";
 import { th } from "date-fns/locale";
-import { Plus, FileText, Calendar as CalendarIcon, Clock, Info, ChevronRight } from "lucide-react";
+import { Plus, FileText, Calendar as CalendarIcon, Clock, Info, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { ModuleGuard } from "@/components/layout/module-guard";
 import { ApprovalsButton } from "@/components/attendance/approvals-button";
 import { RemarkButton } from "@/components/attendance/remark-button";
+import { HistoryCard } from "@/components/attendance/history-card";
+
+/** จำนวนการ์ดประวัติที่แสดงบนมือถือก่อนกด "ดูเพิ่มเติม" */
+const MOBILE_HISTORY_PREVIEW = 5;
 
 export default function AttendancePage() {
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const { data: history, isLoading: isHistoryLoading } = trpc.attendance.getHistory.useQuery({ limit: 10 });
   const { data: wfhRecords, isLoading: isWfhLoading } = trpc.wfh.getUserRequests.useQuery();
 
@@ -134,60 +141,99 @@ export default function AttendancePage() {
               <CardTitle className="text-lg">ประวัติการลงเวลาล่าสุด</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader className="bg-slate-50/30">
-                  <TableRow>
-                    <TableHead className="text-xs uppercase">วันที่</TableHead>
-                    <TableHead className="text-xs uppercase">ประเภทงาน</TableHead>
-                    <TableHead className="text-xs uppercase">เวลาเข้า</TableHead>
-                    <TableHead className="text-xs uppercase">เวลาออก</TableHead>
-                    <TableHead className="text-xs uppercase max-w-[200px]">รายละเอียดงาน</TableHead>
-                    <TableHead className="text-xs uppercase text-center">สถานะ</TableHead>
-                    <TableHead className="text-xs uppercase">หมายเหตุ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {isHistoryLoading ? (
+              {/* มือถือ: แสดงเป็นการ์ดรายวัน */}
+              <div className="md:hidden">
+                {isHistoryLoading ? (
+                  <p className="py-8 text-center text-sm text-slate-400">กำลังโหลดข้อมูล...</p>
+                ) : !history?.length ? (
+                  <p className="py-8 text-center text-sm text-slate-400">ไม่พบประวัติการลงเวลา</p>
+                ) : (
+                  <>
+                    <ul className="divide-y divide-slate-100">
+                      {(showAllHistory ? history : history.slice(0, MOBILE_HISTORY_PREVIEW)).map((record) => (
+                        <HistoryCard key={record.id} record={record} />
+                      ))}
+                    </ul>
+                    {history.length > MOBILE_HISTORY_PREVIEW && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllHistory((value) => !value)}
+                        className="flex w-full items-center justify-center gap-1 border-t border-slate-100 py-3 text-sm font-semibold text-blue-600 hover:bg-slate-50"
+                      >
+                        {showAllHistory ? (
+                          <>
+                            แสดงน้อยลง
+                            <ChevronUp className="h-4 w-4" />
+                          </>
+                        ) : (
+                          <>
+                            ดูเพิ่มเติม (อีก {history.length - MOBILE_HISTORY_PREVIEW} รายการ)
+                            <ChevronDown className="h-4 w-4" />
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* จอกว้าง: ตาราง */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader className="bg-slate-50/30">
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-slate-400">
-                        กำลังโหลดข้อมูล...
-                      </TableCell>
+                      <TableHead className="text-xs uppercase">วันที่</TableHead>
+                      <TableHead className="text-xs uppercase">ประเภทงาน</TableHead>
+                      <TableHead className="text-xs uppercase">เวลาเข้า</TableHead>
+                      <TableHead className="text-xs uppercase">เวลาออก</TableHead>
+                      <TableHead className="text-xs uppercase max-w-[200px]">รายละเอียดงาน</TableHead>
+                      <TableHead className="text-xs uppercase text-center">สถานะ</TableHead>
+                      <TableHead className="text-xs uppercase">หมายเหตุ</TableHead>
                     </TableRow>
-                  ) : history?.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-slate-400">
-                        ไม่พบประวัติการลงเวลา
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    history?.map((record) => (
-                      <TableRow key={record.id} className="hover:bg-slate-50/50">
-                        <TableCell className="font-medium text-sm">
-                          {format(new Date(record.date), "d MMM yy", { locale: th })}
-                        </TableCell>
-                        <TableCell className="capitalize text-sm">{record.work_type}</TableCell>
-                        <TableCell className="text-sm">
-                          {record.check_in_time ? format(new Date(record.check_in_time), "HH:mm") : "-"}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {record.check_out_time ? format(new Date(record.check_out_time), "HH:mm") : "-"}
-                        </TableCell>
-                        <TableCell className="text-sm text-slate-500 max-w-[200px] truncate" title={record.tasks || ""}>
-                          {record.tasks || "-"}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Badge variant={record.status === "on_time" ? "outline" : "destructive"} className="font-normal text-[10px]">
-                            {record.status === "on_time" ? "ปกติ" : "สาย"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <RemarkButton record={record} />
+                  </TableHeader>
+                  <TableBody>
+                    {isHistoryLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center py-8 text-slate-400">
+                          กำลังโหลดข้อมูล...
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+                    ) : history?.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center py-8 text-slate-400">
+                          ไม่พบประวัติการลงเวลา
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      history?.map((record) => (
+                        <TableRow key={record.id} className="hover:bg-slate-50/50">
+                          <TableCell className="font-medium text-sm">
+                            {format(new Date(record.date), "d MMM yy", { locale: th })}
+                          </TableCell>
+                          <TableCell className="capitalize text-sm">{record.work_type}</TableCell>
+                          <TableCell className="text-sm">
+                            {record.check_in_time ? format(new Date(record.check_in_time), "HH:mm") : "-"}
+                          </TableCell>
+                          <TableCell className="text-sm">
+                            {record.check_out_time ? format(new Date(record.check_out_time), "HH:mm") : "-"}
+                          </TableCell>
+                          <TableCell className="text-sm text-slate-500 max-w-[200px] truncate" title={record.tasks || ""}>
+                            {record.tasks || "-"}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge variant={record.status === "on_time" ? "outline" : "destructive"} className="font-normal text-[10px]">
+                              {record.status === "on_time" ? "ปกติ" : "สาย"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <RemarkButton record={record} />
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
         </div>

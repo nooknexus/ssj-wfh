@@ -21,6 +21,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -70,6 +71,7 @@ export function AttendanceCard() {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [workType, setWorkType] = useState<WorkType>("office");
   const [tasks, setTasks] = useState("");
+  const [isCheckoutConfirmOpen, setIsCheckoutConfirmOpen] = useState(false);
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   // ความคลาดเคลื่อนของพิกัด (เมตร) null เมื่อผู้ใช้ปักหมุดเอง
   const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
@@ -273,12 +275,17 @@ export function AttendanceCard() {
     checkInMutation.mutate({ workType, lat: location.lat, lng: location.lng });
   };
 
-  const handleCheckOut = async () => {
+  // กดปุ่มออกงาน: ตรวจสรุปงานก่อน แล้วให้ยืนยันอีกครั้ง กันการกดพลาดทั้งที่ยังไม่ถึงเวลา
+  const handleCheckOut = () => {
     if (requireCheckoutTasks && (!tasks || tasks.trim() === "")) {
       toast.error("กรุณาระบุสรุปงานที่ทำในวันนี้ก่อนลงเวลาออก");
       return;
     }
+    setIsCheckoutConfirmOpen(true);
+  };
 
+  const confirmCheckOut = () => {
+    setIsCheckoutConfirmOpen(false);
     if (!location) {
       fetchLocation((newLoc) => {
         checkOutMutation.mutate({ tasks, lat: newLoc.lat, lng: newLoc.lng });
@@ -300,6 +307,9 @@ export function AttendanceCard() {
         exceptionPeriod: todayException?.period,
       })
     : null;
+
+  // ยังไม่ครบชั่วโมงทำงาน: เตือนในกล่องยืนยัน (ไม่บังคับ ออกก่อนเวลาได้)
+  const isEarlyCheckout = workProgress !== null && workProgress.percent < 100;
 
   const workTypes: { id: WorkType; label: string; thLabel: string; icon: React.ReactNode; color: string; idleColor: string; iconBg: string }[] = [
     { id: "office", label: "Office", thLabel: "(เข้าสำนักงาน)", icon: <Clock className="w-5 h-5" />, color: "border-blue-500 text-blue-600 bg-blue-50", idleColor: "border-blue-200 text-blue-600 bg-white hover:border-blue-400 hover:bg-blue-50/60", iconBg: "bg-blue-50" },
@@ -722,6 +732,45 @@ export function AttendanceCard() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={isCheckoutConfirmOpen} onOpenChange={setIsCheckoutConfirmOpen}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>ยืนยันลงเวลาออกงาน</DialogTitle>
+            <DialogDescription>
+              เวลาปัจจุบัน {format(currentTime, "HH:mm น.")} ลงเวลาออกแล้วแก้ไขไม่ได้
+            </DialogDescription>
+          </DialogHeader>
+          {workProgress &&
+            (isEarlyCheckout ? (
+              <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div className="space-y-1">
+                  <p className="font-semibold">ยังไม่ครบ {workProgress.requiredHours} ชั่วโมงทำงาน</p>
+                  <p>
+                    ทำงานมาแล้ว {formatWorkedDuration(workProgress.workedMinutes)} จะครบเวลา{" "}
+                    <span className="font-semibold">{format(workProgress.endTime, "HH:mm น.")}</span>
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <p>
+                  ทำงานครบ {workProgress.requiredHours} ชั่วโมงแล้ว ({formatWorkedDuration(workProgress.workedMinutes)})
+                </p>
+              </div>
+            ))}
+          <DialogFooter>
+            <Button variant="outline" autoFocus onClick={() => setIsCheckoutConfirmOpen(false)}>
+              ยกเลิก
+            </Button>
+            <Button className="bg-rose-600 hover:bg-rose-700" onClick={confirmCheckOut}>
+              {isEarlyCheckout ? "ยืนยันออกก่อนเวลา" : "ยืนยันลงเวลาออก"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isMapOpen} onOpenChange={setIsMapOpen}>
         <DialogContent className="sm:max-w-[500px]">

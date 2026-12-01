@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/trpc/client";
 import { format, startOfWeek, addDays, isSameDay } from "date-fns";
 import { th } from "date-fns/locale";
-import { Briefcase, Calendar as CalendarIcon, CalendarOff, Save } from "lucide-react";
+import { Briefcase, Calendar as CalendarIcon, CalendarOff, ChevronLeft, ChevronRight, Save } from "lucide-react";
 import { toast } from "sonner";
 import { ModuleGuard } from "@/components/layout/module-guard";
 import { ExceptionDialog } from "@/components/weekly-plan/exception-dialog";
@@ -80,33 +80,42 @@ export default function WeeklyPlanPage() {
     <ModuleGuard moduleKey="module_attendance">
       <div className="space-y-6 max-w-4xl mx-auto">
         {/* ... existing content ... */}
-        <div className="flex items-center justify-between">
-          <div>
+        {/* มือถือ: หัวข้อและปุ่มเลือกสัปดาห์เรียงซ้อนกัน จอกว้างวางข้างกัน */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">แผนงานล่วงหน้ารายสัปดาห์</h1>
             <p className="text-slate-500 mt-1 flex items-center gap-2">
-              <CalendarIcon className="w-4 h-4"/> 
+              <CalendarIcon className="w-4 h-4 shrink-0"/>
               สัปดาห์ที่ {format(weekStart, "d MMM", { locale: th })} - {format(addDays(weekStart, 4), "d MMM yyyy", { locale: th })}
             </p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setCurrentDate(addDays(currentDate, -7))}>สัปดาห์ก่อนหน้า</Button>
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0">
+            <Button variant="outline" onClick={() => setCurrentDate(addDays(currentDate, -7))} aria-label="สัปดาห์ก่อนหน้า">
+              <ChevronLeft className="w-4 h-4 sm:mr-1"/>
+              <span className="sm:hidden">ก่อนหน้า</span>
+              <span className="hidden sm:inline">สัปดาห์ก่อนหน้า</span>
+            </Button>
             <Button variant="outline" onClick={() => setCurrentDate(new Date())}>สัปดาห์นี้</Button>
-            <Button variant="outline" onClick={() => setCurrentDate(addDays(currentDate, 7))}>สัปดาห์ถัดไป</Button>
+            <Button variant="outline" onClick={() => setCurrentDate(addDays(currentDate, 7))} aria-label="สัปดาห์ถัดไป">
+              <span className="sm:hidden">ถัดไป</span>
+              <span className="hidden sm:inline">สัปดาห์ถัดไป</span>
+              <ChevronRight className="w-4 h-4 sm:ml-1"/>
+            </Button>
           </div>
         </div>
 
         <Card className="border-slate-200 shadow-sm">
-          <CardHeader className="bg-slate-50/50 border-b border-slate-100 flex flex-row items-center justify-between">
+          <CardHeader className="bg-slate-50/50 border-b border-slate-100 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <CardTitle className="text-lg">รายละเอียดแผนงาน</CardTitle>
               <CardDescription>ระบุแผนงานหรือเป้าหมายที่คาดว่าจะดำเนินการในแต่ละวัน</CardDescription>
             </div>
-            <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-blue-600 hover:bg-blue-700">
+            <Button onClick={handleSave} disabled={saveMutation.isPending} className="w-full bg-blue-600 hover:bg-blue-700 sm:w-auto sm:shrink-0">
               <Save className="w-4 h-4 mr-2"/>
               {saveMutation.isPending ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
             </Button>
           </CardHeader>
-          <CardContent className="p-6 space-y-6">
+          <CardContent className="p-4 sm:p-6 space-y-6">
             {weekDays.map((day) => (
               <div key={day.key} className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">

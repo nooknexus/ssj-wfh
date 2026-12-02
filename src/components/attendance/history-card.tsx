@@ -9,7 +9,7 @@ import { RemarkButton } from "@/components/attendance/remark-button";
 
 export type HistoryRecord = NonNullable<inferRouterOutputs<AppRouter>["attendance"]["getHistory"]>[number];
 
-const WORK_TYPE_LABELS: Record<string, string> = {
+export const WORK_TYPE_LABELS: Record<string, string> = {
   office: "Office",
   wfh: "WFH",
   onsite: "Onsite",

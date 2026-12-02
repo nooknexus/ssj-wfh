@@ -16,6 +16,7 @@ import dynamic from "next/dynamic";
 import { formatWorkedDuration, getWorkProgress, isCheckoutTasksRequired, isManualLocationAllowed, isOfficeRadiusRequired } from "@/lib/attendance-utils";
 import { accuracyLevel, isLikelyNetworkFix, sampleBestPosition } from "@/lib/geolocation";
 import { GpsHint } from "@/components/attendance/gps-hint";
+import { WORK_TYPE_LABELS } from "@/components/attendance/history-card";
 import { DAY_PERIOD_LABELS, EXCEPTION_TYPE_LABELS } from "@/lib/attendance-exception";
 import {
   Dialog,
@@ -555,26 +556,26 @@ export function AttendanceCard() {
             </div>
           ) : !isCheckedOut ? (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center gap-4">
-                  <div className="p-3 bg-white rounded-xl text-blue-600 shadow-sm">
-                    <Clock className="w-6 h-6" />
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                <div className="min-w-0 p-4 bg-blue-50 rounded-2xl border border-blue-100 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+                  <div className="shrink-0 p-2.5 sm:p-3 bg-white rounded-xl text-blue-600 shadow-sm">
+                    <Clock className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
-                  <div>
-                    <p className="text-xs text-blue-500 font-bold uppercase tracking-wider">เวลาเข้างาน</p>
-                    <p className="text-xl font-black text-blue-900">
+                  <div className="min-w-0">
+                    <p className="text-xs text-blue-500 font-bold whitespace-nowrap">เวลาเข้างาน</p>
+                    <p className="text-lg sm:text-xl font-black text-blue-900 whitespace-nowrap tabular-nums">
                       {format(new Date(status.check_in_time!), "HH:mm น.")}
                     </p>
                   </div>
                 </div>
-                <div className="p-4 bg-indigo-50 rounded-2xl border border-indigo-100 flex items-center gap-4">
-                  <div className="p-3 bg-white rounded-xl text-indigo-600 shadow-sm">
-                    <MapPin className="w-6 h-6" />
+                <div className="min-w-0 p-4 bg-indigo-50 rounded-2xl border border-indigo-100 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+                  <div className="shrink-0 p-2.5 sm:p-3 bg-white rounded-xl text-indigo-600 shadow-sm">
+                    <MapPin className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
-                  <div>
-                    <p className="text-xs text-indigo-500 font-bold uppercase tracking-wider">ประเภทงาน</p>
-                    <p className="text-xl font-black text-indigo-900 capitalize">
-                      {status.work_type === 'wfh' ? 'WFH' : status.work_type}
+                  <div className="min-w-0 max-w-full">
+                    <p className="text-xs text-indigo-500 font-bold whitespace-nowrap">ประเภทงาน</p>
+                    <p className="text-lg sm:text-xl font-black text-indigo-900 truncate">
+                      {WORK_TYPE_LABELS[status.work_type ?? ""] ?? status.work_type}
                     </p>
                   </div>
                 </div>

@@ -30,5 +30,6 @@ export default function proxy(request: NextRequestWithAuth, event: NextFetchEven
 export { proxy };
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  // ไอคอนของแอป (src/app/icon.png) ต้องโหลดได้โดยไม่ต้องล็อกอิน ไม่งั้นหน้า login ไม่มีไอคอน
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.png).*)"],
 };

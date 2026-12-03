@@ -228,7 +228,10 @@ export const authOptions: NextAuthOptions = {
     },
     async session({ session, token }) {
       if (!token?.id) {
-        return null as unknown as typeof session;
+        // ไม่มีผู้ใช้ใน token (เช่น session หมดเวลาตาม session_timeout): ส่ง object ว่าง
+        // next-auth ถือว่า {} คือ "ไม่มี session" ทั้งฝั่ง client และ getServerSession
+        // ห้ามคืน null เพราะ client ของ next-auth เรียก Object.keys(null) แล้วเกิด CLIENT_FETCH_ERROR
+        return {} as typeof session;
       }
 
       if (session.user) {

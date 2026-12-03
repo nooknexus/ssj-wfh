@@ -109,6 +109,10 @@ export default function MyBookingsPage() {
                         {booking.status === "rejected" && booking.reject_reason ? (
                           <p className="text-xs text-rose-600">เหตุผลที่ไม่อนุมัติ: {booking.reject_reason}</p>
                         ) : null}
+                        {/* ผู้จองยกเลิกเองจะไม่มีเหตุผล ถ้ามีแปลว่าผู้ดูแลเป็นคนยกเลิก */}
+                        {booking.status === "cancelled" && booking.reject_reason ? (
+                          <p className="text-xs text-slate-600">ผู้ดูแลยกเลิกการจอง: {booking.reject_reason}</p>
+                        ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {booking.link.url ? (

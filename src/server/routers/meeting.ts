@@ -182,6 +182,20 @@ export const meetingRouter = createTRPCRouter({
       return tx.meetingBooking.update({ where: { id: booking.id }, data: { status: input.status, approved_by: Number(ctx.session.user.id), approved_at: new Date(), reject_reason: input.status === "rejected" ? input.rejectReason : null } });
     }, { isolationLevel: "Serializable" })),
 
+  // ผู้ดูแลยกเลิกการจองที่รออนุมัติหรืออนุมัติแล้ว (เช่น ลิงก์ใช้ไม่ได้ หรือต้องใช้ห้องด่วน)
+  // เก็บเหตุผลไว้ใน reject_reason และไม่แตะ approved_by เพื่อให้ยังรู้ว่าใครเคยอนุมัติ
+  adminCancelBooking: roleProcedure(CONFERENCE_ADMIN_ROLES)
+    .input(z.object({ id: z.number().int().positive(), reason: z.string().trim().min(1).max(10_000) }))
+    .mutation(async ({ ctx, input }) => {
+      const booking = await ctx.db.meetingBooking.findUnique({ where: { id: input.id } });
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "ไม่พบรายการจอง" });
+      if (booking.status !== "pending" && booking.status !== "approved") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "รายการนี้ได้รับการพิจารณาหรือถูกยกเลิกแล้ว" });
+      }
+      if (booking.end_at <= new Date()) throw new TRPCError({ code: "BAD_REQUEST", message: "การประชุมนี้สิ้นสุดแล้ว ยกเลิกไม่ได้" });
+      return ctx.db.meetingBooking.update({ where: { id: booking.id }, data: { status: "cancelled", reject_reason: input.reason } });
+    }),
+
   // จำนวนการจองที่รออนุมัติ สำหรับตัวเลขบนเมนูผู้ดูแล
   pendingCount: roleProcedure(CONFERENCE_ADMIN_ROLES).query(({ ctx }) =>
     ctx.db.meetingBooking.count({ where: { status: "pending" } })),

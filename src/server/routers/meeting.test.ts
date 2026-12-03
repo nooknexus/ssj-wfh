@@ -118,6 +118,41 @@ describe("meetingRouter status guards", () => {
   });
 });
 
+describe("meetingRouter admin cancel", () => {
+  const cancelCaller = (roles: string[], current: unknown) => {
+    const update = vi.fn().mockResolvedValue({ id: 5, status: "cancelled" });
+    const caller = createCaller(roles, { meetingBooking: { findUnique: vi.fn().mockResolvedValue(current), update } });
+    return { caller, update };
+  };
+
+  it("lets IT or superadmin cancel a pending or approved booking and keeps the reason", async () => {
+    for (const [role, status] of [["itadmin", "pending"], ["superadmin", "approved"]] as const) {
+      const { caller, update } = cancelCaller([role], booking(status));
+      await caller.adminCancelBooking({ id: 5, reason: "ลิงก์ใช้งานไม่ได้" });
+      expect(update).toHaveBeenCalledWith({ where: { id: 5 }, data: { status: "cancelled", reject_reason: "ลิงก์ใช้งานไม่ได้" } });
+    }
+  });
+
+  it("refuses a regular user or HR", async () => {
+    const { caller, update } = cancelCaller(["staff", "hradmin"], booking("approved"));
+    await expect(caller.adminCancelBooking({ id: 5, reason: "x" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a booking that is already rejected, cancelled or over", async () => {
+    for (const current of [booking("rejected"), booking("cancelled"), { ...booking("approved"), end_at: new Date(Date.now() - 60_000) }]) {
+      const { caller, update } = cancelCaller(["itadmin"], current);
+      await expect(caller.adminCancelBooking({ id: 5, reason: "x" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(update).not.toHaveBeenCalled();
+    }
+  });
+
+  it("requires a reason", async () => {
+    const { caller } = cancelCaller(["itadmin"], booking("pending"));
+    await expect(caller.adminCancelBooking({ id: 5, reason: "   " })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
 describe("meetingRouter booking notification", () => {
   beforeEach(() => vi.clearAllMocks());
 

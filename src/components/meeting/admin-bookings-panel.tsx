@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { format } from "date-fns";
 import { th } from "date-fns/locale";
-import { CheckCircle, XCircle } from "lucide-react";
+import { Ban, CheckCircle, XCircle } from "lucide-react";
 import Swal from "sweetalert2";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,10 @@ const FILTERS: Array<{ value: ConferenceBookingStatus | "all"; label: string }> 
   { value: "all", label: "ทั้งหมด" },
 ];
 
+// ยกเลิกได้เฉพาะรายการที่ยังไม่จบการประชุม (ตรงกับเงื่อนไขฝั่ง server)
+const canAdminCancel = (booking: { status: ConferenceBookingStatus; end_at: Date | string }) =>
+  (booking.status === "pending" || booking.status === "approved") && new Date(booking.end_at) > new Date();
+
 export const AdminBookingsPanel = () => {
   const [filter, setFilter] = useState<ConferenceBookingStatus | "all">("pending");
   const utils = trpc.useUtils();
@@ -37,6 +41,14 @@ export const AdminBookingsPanel = () => {
     },
     onError: (error) => void Swal.fire("ดำเนินการไม่สำเร็จ", error.message, "error"),
   });
+  const cancelBooking = trpc.meeting.adminCancelBooking.useMutation({
+    onSuccess: async () => {
+      await utils.meeting.invalidate();
+      toast.success("ยกเลิกการจองแล้ว");
+    },
+    onError: (error) => void Swal.fire("ยกเลิกไม่สำเร็จ", error.message, "error"),
+  });
+  const isMutating = updateStatus.isPending || cancelBooking.isPending;
 
   const handleApprove = (id: number, title: string) => {
     void Swal.fire({ title: "อนุมัติการจองนี้?", text: title, icon: "question", showCancelButton: true, confirmButtonText: "อนุมัติ", cancelButtonText: "ยกเลิก", confirmButtonColor: "#10b981" })
@@ -56,6 +68,21 @@ export const AdminBookingsPanel = () => {
       confirmButtonColor: "#ef4444",
       inputValidator: (value) => (value ? undefined : "กรุณาระบุเหตุผล"),
     }).then((result) => result.isConfirmed && updateStatus.mutate({ id, status: "rejected", rejectReason: result.value }));
+  };
+
+  const handleCancel = (id: number, title: string, status: ConferenceBookingStatus) => {
+    void Swal.fire({
+      title: "ยกเลิกการจองนี้?",
+      text: status === "approved" ? `${title} (อนุมัติแล้ว ลิงก์จะไม่แสดงให้ผู้จองอีก)` : title,
+      input: "text",
+      inputPlaceholder: "เหตุผลที่ยกเลิก (ผู้จองจะเห็นข้อความนี้)",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "ยกเลิกการจอง",
+      cancelButtonText: "ปิด",
+      confirmButtonColor: "#64748b",
+      inputValidator: (value) => (value?.trim() ? undefined : "กรุณาระบุเหตุผล"),
+    }).then((result) => result.isConfirmed && cancelBooking.mutate({ id, reason: result.value }));
   };
 
   return (
@@ -102,20 +129,33 @@ export const AdminBookingsPanel = () => {
                   </TableCell>
                   <TableCell className="whitespace-normal text-sm text-slate-700">
                     {booking.title}
-                    {booking.reject_reason ? <p className="text-xs text-rose-600">เหตุผล: {booking.reject_reason}</p> : null}
+                    {booking.reject_reason ? (
+                      <p className="text-xs text-rose-600">
+                        {booking.status === "cancelled" ? "เหตุผลที่ยกเลิก" : "เหตุผล"}: {booking.reject_reason}
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge className={cn("border-0", STATUS_STYLES[booking.status])}>{BOOKING_STATUS_LABELS[booking.status]}</Badge>
                   </TableCell>
                   <TableCell className="pr-6">
-                    {booking.status === "pending" ? (
+                    {booking.status === "pending" || canAdminCancel(booking) ? (
                       <div className="flex justify-center gap-2">
-                        <Button size="sm" variant="outline" title="อนุมัติ" disabled={updateStatus.isPending} className="h-8 w-8 border-emerald-200 p-0 text-emerald-600 hover:bg-emerald-50" onClick={() => handleApprove(booking.id, booking.title)}>
-                          <CheckCircle className="h-4 w-4" />
-                        </Button>
-                        <Button size="sm" variant="outline" title="ไม่อนุมัติ" disabled={updateStatus.isPending} className="h-8 w-8 border-red-200 p-0 text-red-600 hover:bg-red-50" onClick={() => handleReject(booking.id, booking.title)}>
-                          <XCircle className="h-4 w-4" />
-                        </Button>
+                        {booking.status === "pending" ? (
+                          <>
+                            <Button size="sm" variant="outline" title="อนุมัติ" disabled={isMutating} className="h-8 w-8 border-emerald-200 p-0 text-emerald-600 hover:bg-emerald-50" onClick={() => handleApprove(booking.id, booking.title)}>
+                              <CheckCircle className="h-4 w-4" />
+                            </Button>
+                            <Button size="sm" variant="outline" title="ไม่อนุมัติ" disabled={isMutating} className="h-8 w-8 border-red-200 p-0 text-red-600 hover:bg-red-50" onClick={() => handleReject(booking.id, booking.title)}>
+                              <XCircle className="h-4 w-4" />
+                            </Button>
+                          </>
+                        ) : null}
+                        {canAdminCancel(booking) ? (
+                          <Button size="sm" variant="outline" title="ยกเลิกการจอง" disabled={isMutating} className="h-8 w-8 border-slate-200 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-700" onClick={() => handleCancel(booking.id, booking.title, booking.status)}>
+                            <Ban className="h-4 w-4" />
+                          </Button>
+                        ) : null}
                       </div>
                     ) : (
                       <p className="text-center text-xs text-slate-400">-</p>

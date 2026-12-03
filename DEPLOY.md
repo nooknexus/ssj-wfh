@@ -79,14 +79,16 @@ pm2 startup
 ### 6. ตั้งค่าการแจ้งเตือนเตือนลืมออกงาน (Cron Job)
 เพื่อให้ระบบสามารถยิงแจ้งเตือนผ่าน MOPH Alert ไปยังพนักงานที่ลืมลงเวลาออกงานในเวลา 17:00 น. ของทุกวัน ให้ตั้งค่า `crontab` บนเซิร์ฟเวอร์ดังนี้:
 
+> **cron ต้องเรียกแอปผ่าน `http://127.0.0.1:<PORT>` ไม่ใช่โดเมนสาธารณะ** เครื่อง server เรียกโดเมนของตัวเอง (เช่น `https://wfh.plkhealth.go.th`) ไม่ได้ เพราะเครือข่ายไม่วนกลับเข้า IP สาธารณะของตัวเอง (NAT loopback) curl จะค้างจนหมดเวลาและแจ้งเตือนไม่ถูกส่ง ใส่ `--max-time` ไว้เสมอเพื่อไม่ให้ค้าง ถ้าตั้งผ่านเมนู Cron ของ aaPanel ให้ตัด `> /dev/null 2>&1` ออก เพื่อดูผลได้จากปุ่ม Log
+
 1. เปิดหน้าต่างแก้ไขการตั้งเวลา (หากระบบให้เลือก Editor แนะนำให้เลือก `nano`)
    ```bash
    crontab -e
    ```
-2. นำคำสั่งด้านล่างไปวางต่อท้ายไฟล์ (อย่าลืมเปลี่ยน `your-domain.com` และใส่ค่า `CRON_SECRET` ให้ตรงกับไฟล์ `.env`):
+2. นำคำสั่งด้านล่างไปวางต่อท้ายไฟล์ (ใส่ค่า `CRON_SECRET` ให้ตรงกับไฟล์ `.env` และเปลี่ยน `3004` ให้ตรงกับ `PORT`):
    ```bash
    # ยิงแจ้งเตือนเตือนให้ออกงาน (WFH System) เวลา 17:00 น. ของทุกวัน
-   0 17 * * * curl -s -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" -X GET "https://your-domain.com/api/cron/checkout-reminder" > /dev/null 2>&1
+   0 17 * * * curl -s --max-time 120 -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" -X GET "http://127.0.0.1:3004/api/cron/checkout-reminder" > /dev/null 2>&1
    ```
 3. บันทึกและออกจาก Editor (ใน `nano` กด `Ctrl + O` -> `Enter` -> `Ctrl + X`) ระบบจะเริ่มนับเวลาทำงานอัตโนมัติ
 
@@ -94,7 +96,7 @@ pm2 startup
 เตือนผ่าน MOPH Alert ไปยังผู้ที่ยังไม่ได้ลงเวลาเข้างานเวลา 09:00 น. ของวันทำการ (ไม่เตือนผู้ที่มีใบลาอนุมัติแล้ว หรือแจ้งลา/ไปราชการเต็มวันหรือครึ่งเช้าในแผนงาน และไม่ส่งในวันหยุดนักขัตฤกษ์) เพิ่มบรรทัดนี้ใน `crontab -e` (ใช้ `CRON_SECRET` เดียวกับข้อ 6):
 ```bash
 # เตือนให้ลงเวลาเข้างาน 09:00 น. วันจันทร์-ศุกร์
-0 9 * * 1-5 curl -s -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" -X GET "https://your-domain.com/api/cron/checkin-reminder" > /dev/null 2>&1
+0 9 * * 1-5 curl -s --max-time 120 -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" -X GET "http://127.0.0.1:3004/api/cron/checkin-reminder" > /dev/null 2>&1
 ```
 เปิด/ปิดได้ที่หน้าตั้งค่าระบบ หัวข้อ "การแจ้งเตือน MOPH Alert" > "แจ้งเตือนให้ลงเวลาเข้างาน" ถ้าต้องการเปลี่ยนเวลาเตือน ให้แก้เวลาใน crontab
 
@@ -110,18 +112,18 @@ sudo grep -E "\[cron\]|\[moph-alert\]" /var/www/wwwlogs/nodejs/wfh.log | tail -5
 
 ทดสอบโดยไม่ส่งจริง (ดูว่าวันนี้จะส่งถึงกี่คน) ด้วย `?dryRun=1`:
 ```bash
-curl -s -H "Authorization: Bearer ใส่ค่า_CRON_SECRET" "https://your-domain.com/api/cron/checkin-reminder?dryRun=1"
+curl -s --max-time 120 -H "Authorization: Bearer ใส่ค่า_CRON_SECRET" "http://127.0.0.1:3004/api/cron/checkin-reminder?dryRun=1"
 ```
 
 ### 7. ตั้งค่า Sync ใบลาจากระบบลาอัตโนมัติ (Cron Job)
 ระบบดึงใบลาจาก MySQL ของระบบลา (ตั้งค่าการเชื่อมต่อด้วย `LEAVE_DB_*` ใน `.env`) ผ่าน `GET /api/cron/leave-sync` โดยใช้ `CRON_SECRET` เดียวกับข้อ 6
 
-เพิ่มบรรทัดต่อไปนี้ใน `crontab -e` (เปลี่ยน `your-domain.com` และค่า `CRON_SECRET`):
+เพิ่มบรรทัดต่อไปนี้ใน `crontab -e` (เปลี่ยนค่า `CRON_SECRET` และ `3004` ให้ตรงกับ `PORT`):
 ```bash
 # Sync ใบลาจากระบบลา ทุก 30 นาที ช่วง 07:00-18:00 วันจันทร์-ศุกร์
-*/30 7-18 * * 1-5 curl -s -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" "https://your-domain.com/api/cron/leave-sync" > /dev/null 2>&1
+*/30 7-18 * * 1-5 curl -s --max-time 120 -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" "http://127.0.0.1:3004/api/cron/leave-sync" > /dev/null 2>&1
 # Sync รอบกลางคืนทุกวัน เวลา 02:00 น.
-0 2 * * * curl -s -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" "https://your-domain.com/api/cron/leave-sync" > /dev/null 2>&1
+0 2 * * * curl -s --max-time 120 -H "Authorization: Bearer ใส่ค่า_CRON_SECRET_ของคุณที่นี่" "http://127.0.0.1:3004/api/cron/leave-sync" > /dev/null 2>&1
 ```
 - ปรับความถี่ได้ตามต้องการ (Sync ทั้งหมดใช้เวลาราว 30 วินาที)
 - ถ้ามีการ Sync ทำงานอยู่ (จาก cron หรือกดปุ่มในหน้า `/admin/leaves`) รอบที่ซ้อนเข้ามาจะถูกปฏิเสธ ไม่ทำงานซ้ำ

@@ -2,6 +2,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure, roleProcedure } from "../trpc";
 import { ASSIGNABLE_ROLES, USER_MANAGER_ROLES, canManageAccount, validateRoleChange } from "@/lib/roles";
+import { authLog } from "@/lib/auth-log";
+import { isLineLoginEnabled } from "../services/line-account";
 
 export const userRouter = createTRPCRouter({
   // รายชื่อผู้ใช้แบบเต็ม (รวม email/roles) สำหรับหน้าจัดการผู้ใช้งาน
@@ -36,6 +38,7 @@ export const userRouter = createTRPCRouter({
           hname: true,
           email: true,
           status: true,
+          line_linked_at: true,
           roles: { select: { role: true } },
           department_id: true,
           created_at: true,
@@ -51,6 +54,58 @@ export const userRouter = createTRPCRouter({
           { created_at: "desc" },
         ],
       });
+    }),
+  // ข้อมูลบัญชีของผู้ใช้ปัจจุบัน (หน้าตั้งค่าบัญชี)
+  getMyAccount: protectedProcedure.query(async ({ ctx }) => {
+    const user = await ctx.db.user.findUnique({
+      where: { id: Number(ctx.session.user.id) },
+      select: {
+        title_th: true,
+        name_th: true,
+        name_eng: true,
+        email: true,
+        position: true,
+        hname: true,
+        status: true,
+        created_at: true,
+        department: { select: { name: true } },
+        roles: { select: { role: true } },
+      },
+    });
+    if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "ไม่พบผู้ใช้งาน" });
+    return user;
+  }),
+  // สถานะการเชื่อมบัญชี LINE ของผู้ใช้ปัจจุบัน (หน้าตั้งค่าบัญชี)
+  getMyLineLink: protectedProcedure.query(async ({ ctx }) => {
+    const [enabled, user] = await Promise.all([
+      isLineLoginEnabled(ctx.db),
+      ctx.db.user.findUnique({
+        where: { id: Number(ctx.session.user.id) },
+        select: { line_linked_at: true, line_user_id: true },
+      }),
+    ]);
+    return {
+      enabled,
+      linked: Boolean(user?.line_user_id),
+      linkedAt: user?.line_linked_at ?? null,
+    };
+  }),
+  // ผู้ใช้ยกเลิกการเชื่อม LINE ของตัวเอง (ทำได้เสมอ แม้ปิดการเข้าสู่ระบบด้วย LINE อยู่)
+  unlinkMyLine: protectedProcedure.mutation(async ({ ctx }) => {
+    const userId = Number(ctx.session.user.id);
+    await ctx.db.user.update({ where: { id: userId }, data: { line_user_id: null, line_linked_at: null } });
+    authLog("info", `LINE unlinked by user ${userId}`);
+    return { success: true };
+  }),
+  // ผู้ดูแล HR / IT ยกเลิกการเชื่อม LINE ให้ผู้อื่น (เช่น เปลี่ยนบัญชี LINE หรือเครื่องหาย)
+  unlinkLine: roleProcedure(USER_MANAGER_ROLES)
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const user = await ctx.db.user.findUnique({ where: { id: input.id }, select: { id: true } });
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "ไม่พบผู้ใช้งาน" });
+      await ctx.db.user.update({ where: { id: input.id }, data: { line_user_id: null, line_linked_at: null } });
+      authLog("info", `LINE unlinked for user ${input.id} by admin ${ctx.session.user.id}`);
+      return { success: true };
     }),
   // รายชื่อผู้ใช้ที่ active สำหรับ dropdown มอบหมายงาน คืนเฉพาะข้อมูลที่ใช้แสดงผล
   listAssignable: protectedProcedure.query(async ({ ctx }) => {

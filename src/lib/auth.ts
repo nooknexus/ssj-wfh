@@ -3,6 +3,9 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { db } from "@/server/db";
 import { authenticateWithMOPH } from "@/lib/sso";
 import { authenticateWithThaiD } from "@/lib/thaid";
+import { authenticateWithLine } from "@/lib/line-login";
+import { deriveNonce, readSignedState } from "@/lib/signed-state";
+import { LINE_STATE_MAX_AGE_MS, LINE_STATE_PURPOSE, isLineLoginEnabled } from "@/server/services/line-account";
 import { authLog } from "@/lib/auth-log";
 import { normalizeRoles } from "@/lib/roles";
 import { buildNewUserFlex, sendMorPromNotify } from "@/lib/morprom-notify";
@@ -173,6 +176,45 @@ export const authOptions: NextAuthOptions = {
             title_th: profile.titleTh,
           }),
         });
+
+        return toSessionUser(user);
+      },
+    }),
+    CredentialsProvider({
+      id: "line-sso",
+      name: "LINE",
+      credentials: {
+        code: { label: "Authorization Code", type: "text" },
+        state: { label: "State", type: "text" },
+        redirectUri: { label: "Redirect URI", type: "text" },
+      },
+      async authorize(credentials) {
+        const code = credentials?.code?.trim();
+        const state = credentials?.state?.trim();
+        const redirectUri = credentials?.redirectUri?.trim();
+        const secret = process.env.NEXTAUTH_SECRET;
+        if (!code || !state || !redirectUri || !secret) return null;
+
+        if (!(await isLineLoginEnabled(db))) {
+          throw new Error("line_disabled");
+        }
+
+        // ตรวจ state ซ้ำที่นี่ด้วย กันการเรียก provider ตรง ๆ โดยไม่ผ่าน callback
+        const purpose = LINE_STATE_PURPOSE.login;
+        if (!readSignedState({ state, secret, purpose, maxAgeMs: LINE_STATE_MAX_AGE_MS })) {
+          throw new Error("line_state_mismatch");
+        }
+
+        const profile = await exchangeWithProvider("LINE", () =>
+          authenticateWithLine({ code, redirectUri, nonce: deriveNonce(state, secret, purpose) }),
+        );
+
+        // LINE ระบุตัวบุคลากรเองไม่ได้ ต้องเป็นบัญชี LINE ที่ผู้ใช้เชื่อมไว้แล้วเท่านั้น
+        const user = await db.user.findUnique({ where: { line_user_id: profile.userId } });
+        if (!user) {
+          authLog("warn", "LINE sign-in refused: this LINE account is not linked to any user");
+          throw new Error("line_not_linked");
+        }
 
         return toSessionUser(user);
       },

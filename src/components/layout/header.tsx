@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Bell, LogOut, UserCog, UserRound } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,6 +24,8 @@ export function Header() {
   const displayName = user?.name_th || user?.name || "ไม่ระบุชื่อ";
   const roleSummary = getRoleSummary(user?.roles);
   const displayEmail = user?.email || "";
+
+  const router = useRouter();
 
   return (
     <header className="h-20 flex items-center justify-between px-8 sticky top-0 z-30 bg-white/40 backdrop-blur-md border-b border-white/20">
@@ -70,10 +73,18 @@ export function Header() {
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-slate-100" />
               <div className="mt-1 space-y-1">
-                <DropdownMenuItem className="cursor-pointer rounded-xl py-2.5 px-3 focus:bg-emerald-50 focus:text-emerald-700 font-medium">
+                <DropdownMenuItem
+                  className="cursor-pointer rounded-xl py-2.5 px-3 focus:bg-emerald-50 focus:text-emerald-700 font-medium"
+                  onClick={() => router.push("/profile")}
+                >
+                  <UserRound className="w-4 h-4 mr-2" />
                   โปรไฟล์ส่วนตัว
                 </DropdownMenuItem>
-                <DropdownMenuItem className="cursor-pointer rounded-xl py-2.5 px-3 focus:bg-emerald-50 focus:text-emerald-700 font-medium">
+                <DropdownMenuItem
+                  className="cursor-pointer rounded-xl py-2.5 px-3 focus:bg-emerald-50 focus:text-emerald-700 font-medium"
+                  onClick={() => router.push("/account")}
+                >
+                  <UserCog className="w-4 h-4 mr-2" />
                   ตั้งค่าบัญชี
                 </DropdownMenuItem>
               </div>

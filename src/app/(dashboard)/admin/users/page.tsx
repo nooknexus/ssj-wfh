@@ -15,6 +15,7 @@ import { RoleEditorDialog } from "@/components/admin/role-editor-dialog";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { UnlinkLineDialog } from "@/components/auth/unlink-line-button";
 
 type UserRow = {
   id: number;
@@ -27,6 +28,7 @@ type UserRow = {
   email: string | null;
   roles: { role: string }[];
   status: "pending" | "active" | "inactive";
+  line_linked_at: Date | null;
   department_id: number | null;
   created_at: Date;
   department: {
@@ -74,6 +76,18 @@ export default function AdminUsersPage() {
     onSuccess: async () => {
       await utils.user.getAll.invalidate();
       toast.success("อัปเดตกลุ่มงานสำเร็จ");
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const [unlinkingUser, setUnlinkingUser] = useState<UserRow | null>(null);
+  const unlinkLine = trpc.user.unlinkLine.useMutation({
+    onSuccess: async () => {
+      await utils.user.getAll.invalidate();
+      setUnlinkingUser(null);
+      toast.success("ยกเลิกการเชื่อมบัญชี LINE แล้ว");
     },
     onError: (error) => {
       toast.error(error.message);
@@ -193,6 +207,18 @@ export default function AdminUsersPage() {
                         <div className="text-xs text-slate-500 font-medium">
                           {user.email ?? user.username ?? "ไม่มีข้อมูลติดต่อ"}
                         </div>
+                        {user.line_linked_at ? (
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <Badge className="bg-[#06C755]/10 text-[#05a347] border-0 text-[10px]">เชื่อม LINE แล้ว</Badge>
+                            <button
+                              type="button"
+                              className="text-[11px] text-slate-400 hover:text-rose-600 underline-offset-2 hover:underline"
+                              onClick={() => setUnlinkingUser(user)}
+                            >
+                              ยกเลิกการเชื่อม
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-normal text-slate-600 text-sm">
@@ -294,6 +320,14 @@ export default function AdminUsersPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <UnlinkLineDialog
+        open={unlinkingUser !== null}
+        onOpenChange={(open) => !open && setUnlinkingUser(null)}
+        pending={unlinkLine.isPending}
+        onConfirm={() => unlinkingUser && unlinkLine.mutate({ id: unlinkingUser.id })}
+        description={`${unlinkingUser?.name_th ?? unlinkingUser?.name_eng ?? "ผู้ใช้นี้"} จะเข้าสู่ระบบด้วย LINE ไม่ได้ จนกว่าจะเชื่อมบัญชีใหม่เอง`}
+      />
 
       {editingUser ? (
         <RoleEditorDialog

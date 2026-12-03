@@ -265,6 +265,21 @@ export default function AdminSettingsPage() {
                 onCheckedChange={() => handleToggle("allow_registration")}
               />
             </div>
+            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-100">
+              <div className="pr-3">
+                <Label htmlFor="allow_line_login" className="font-medium text-slate-900 cursor-pointer">
+                  อนุญาตให้เข้าสู่ระบบด้วย LINE
+                </Label>
+                <p className="text-sm text-slate-500">
+                  แสดงปุ่ม &quot;เข้าสู่ระบบด้วย LINE&quot; และเมนู &quot;เชื่อมบัญชี LINE&quot; ใช้ได้เฉพาะผู้ที่เชื่อมบัญชีไว้แล้ว
+                </p>
+              </div>
+              <Switch
+                id="allow_line_login"
+                checked={formData.allow_line_login === "true"}
+                onCheckedChange={() => handleToggle("allow_line_login")}
+              />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="session_timeout">Session Timeout (นาที)</Label>
               <Input 

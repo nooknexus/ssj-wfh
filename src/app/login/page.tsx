@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ArrowRight, BadgeCheck, Info, KeyRound } from "lucide-react";
+import { ArrowRight, BadgeCheck, Info, KeyRound, MessageCircle } from "lucide-react";
 import { APP_CONFIG } from "@/lib/constants";
 import { trpc } from "@/trpc/client";
 import Image from "next/image";
@@ -22,6 +22,11 @@ const SSO_ERROR_MESSAGES: Record<string, string> = {
   thaid_state_mismatch: "หมดเวลายืนยันตัวตนกับ ThaiD กรุณากดเข้าสู่ระบบด้วย ThaiD อีกครั้ง",
   sso_exchange_failed: "ระบบยืนยันตัวตนตอบกลับไม่สำเร็จ (รหัสยืนยันอาจหมดอายุหรือระบบปลายทางไม่ตอบ) กรุณากดเข้าสู่ระบบอีกครั้ง",
   sso_failed: "ไม่สามารถยืนยันตัวตนได้ กรุณากดเข้าสู่ระบบอีกครั้ง",
+  line_not_configured: "ยังไม่ได้ตั้งค่า LINE_LOGIN_ สำหรับระบบ LINE",
+  line_disabled: "ระบบยังไม่เปิดให้เข้าสู่ระบบด้วย LINE",
+  line_state_mismatch: "หมดเวลายืนยันตัวตนกับ LINE กรุณากดเข้าสู่ระบบด้วย LINE อีกครั้ง",
+  line_not_linked: "บัญชี LINE นี้ยังไม่ได้เชื่อมกับผู้ใช้ในระบบ กรุณาเข้าสู่ระบบด้วย MOPH ProviderID หรือ ThaiD แล้วเชื่อมบัญชี LINE ที่เมนู \"ตั้งค่าบัญชี\" (มุมขวาบน) ก่อน",
+  line_failed: "ไม่สามารถเข้าสู่ระบบด้วย LINE ได้ กรุณาลองใหม่อีกครั้ง",
   thaid_user_not_registered: "ไม่พบบัญชีผู้ใช้จาก ThaiD กรุณาเข้าสู่ระบบผ่าน MOPH ProviderID เพื่อลงทะเบียนก่อน",
 };
 
@@ -64,8 +69,10 @@ export default function LoginPage() {
     const requestedCallbackUrl = params.get("callbackUrl") || "/";
     const callbackUrl =
       requestedCallbackUrl.startsWith("/") && !requestedCallbackUrl.startsWith("//") ? requestedCallbackUrl : "/";
-    const provider = params.get("provider") === "thaid" ? "thaid-sso" : "moph-sso";
-    const thaidRedirectUri = params.get("thaidRedirectUri") || "";
+    const providerParam = params.get("provider");
+    const provider = providerParam === "thaid" ? "thaid-sso" : providerParam === "line" ? "line-sso" : "moph-sso";
+    const redirectUri = params.get("thaidRedirectUri") || params.get("lineRedirectUri") || "";
+    const state = params.get("lineState") || "";
 
     if (!code || submittedCodeRef.current === code) {
       return;
@@ -87,7 +94,8 @@ export default function LoginPage() {
 
     void signIn(provider, {
       code,
-      redirectUri: thaidRedirectUri,
+      redirectUri,
+      state,
       callbackUrl,
       redirect: false,
     }).then((result) => {
@@ -107,6 +115,14 @@ export default function LoginPage() {
     setIsProcessingSSO(true);
     window.location.href = "/api/auth/moph/init?callbackUrl=%2F";
   };
+
+  const handleLineLogin = () => {
+    setErrorMessage("");
+    setIsProcessingSSO(true);
+    window.location.href = "/api/auth/line/init?mode=login";
+  };
+
+  const isLineLoginEnabled = settings?.allow_line_login === "true";
 
   const handleThaiDLogin = () => {
     setErrorMessage("");
@@ -166,6 +182,7 @@ export default function LoginPage() {
                     <p>
                       กรุณาเข้าสู่ระบบด้วย <span className="font-semibold">MOPH ProviderID</span> เพื่อลงทะเบียนก่อน
                       หลังจากนั้นจึงเข้าสู่ระบบด้วย ThaiD ได้
+                      {isLineLoginEnabled ? " หรือเชื่อมบัญชี LINE ที่เมนู “ตั้งค่าบัญชี” เพื่อเข้าสู่ระบบด้วย LINE" : ""}
                     </p>
                   </div>
                 </div>
@@ -220,6 +237,28 @@ export default function LoginPage() {
                       <ArrowRight className="size-5 text-blue-100 transition-transform group-hover:translate-x-1" />
                     </Button>
                   </div>
+
+                  {isLineLoginEnabled ? (
+                    <div className="rounded-xl border-2 border-[#06C755]/40 bg-gradient-to-br from-[#06C755]/5 via-white to-[#06C755]/5 p-4.5 shadow-md shadow-[#06C755]/10 transition-all hover:border-[#06C755]/60">
+                      <div className="mb-3.5 flex items-center gap-3">
+                        <div className="flex size-10 items-center justify-center rounded-xl bg-[#06C755] text-white shadow-sm shadow-[#06C755]/30">
+                          <MessageCircle className="size-5 fill-white" />
+                        </div>
+                        <div>
+                          <h3 className="text-base font-bold text-slate-950">เข้าสู่ระบบด้วย LINE</h3>
+                          <p className="text-xs text-slate-500">สำหรับผู้ที่เชื่อมบัญชี LINE ไว้แล้ว</p>
+                        </div>
+                      </div>
+                      <Button
+                        onClick={handleLineLogin}
+                        disabled={isProcessingSSO}
+                        className="group w-full h-12 justify-between rounded-lg bg-[#06C755] px-4 text-base font-semibold text-white shadow-md shadow-[#06C755]/25 transition-all hover:bg-[#05b34c] active:scale-[0.99]"
+                      >
+                        <span>เข้าสู่ระบบด้วย LINE</span>
+                        <ArrowRight className="size-5 text-white/80 transition-transform group-hover:translate-x-1" />
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>

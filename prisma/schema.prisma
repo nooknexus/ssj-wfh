@@ -116,9 +116,12 @@ model User {
   department_id Int?
   department    Department? @relation(fields: [department_id], references: [id])
 
-  status     UserStatus @default(pending)
-  avatar_url String?    @db.VarChar(500)
-  phone      String?    @db.VarChar(20)
+  status         UserStatus @default(pending)
+  avatar_url     String?    @db.VarChar(500)
+  /// userId ของ LINE Login (แยกตาม provider ใน LINE Developers Console) ผูกโดยผู้ใช้เอง
+  line_user_id   String?    @unique @db.VarChar(64)
+  line_linked_at DateTime?
+  phone          String?    @db.VarChar(20)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt

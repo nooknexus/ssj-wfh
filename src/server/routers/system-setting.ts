@@ -33,6 +33,7 @@ export const systemSettingRouter = createTRPCRouter({
       require_checkout_tasks: "true",
       require_office_radius: "false",
       allow_flexible_hours: "false",
+      allow_line_login: "false",
       flexible_start_slots: DEFAULT_START_TIME_SLOTS.join(","),
     };
 
@@ -43,7 +44,7 @@ export const systemSettingRouter = createTRPCRouter({
     const settings = await ctx.db.systemSetting.findMany({
       where: {
         setting_key: {
-          in: ["sys_name", "org_name", "sys_description"]
+          in: ["sys_name", "org_name", "sys_description", "allow_line_login"]
         }
       }
     });

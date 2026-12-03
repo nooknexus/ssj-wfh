@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,7 +19,9 @@ const SSO_ERROR_MESSAGES: Record<string, string> = {
   registration_disabled: "ระบบยังไม่เปิดรับการลงทะเบียนใหม่ในขณะนี้ กรุณาติดต่อผู้ดูแลระบบ",
   thaid_init_failed: "ไม่สามารถเริ่มต้นการเข้าสู่ระบบ ThaiD ได้",
   thaid_not_configured: "ยังไม่ได้ตั้งค่า THAID_ สำหรับระบบ ThaiD",
-  thaid_state_mismatch: "ข้อมูลยืนยันความปลอดภัยของ ThaiD ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง",
+  thaid_state_mismatch: "หมดเวลายืนยันตัวตนกับ ThaiD กรุณากดเข้าสู่ระบบด้วย ThaiD อีกครั้ง",
+  sso_exchange_failed: "ระบบยืนยันตัวตนตอบกลับไม่สำเร็จ (รหัสยืนยันอาจหมดอายุหรือระบบปลายทางไม่ตอบ) กรุณากดเข้าสู่ระบบอีกครั้ง",
+  sso_failed: "ไม่สามารถยืนยันตัวตนได้ กรุณากดเข้าสู่ระบบอีกครั้ง",
   thaid_user_not_registered: "ไม่พบบัญชีผู้ใช้จาก ThaiD กรุณาเข้าสู่ระบบผ่าน MOPH ProviderID เพื่อลงทะเบียนก่อน",
 };
 
@@ -37,7 +38,6 @@ function getServerLocationSearch() {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const { data: settings } = trpc.systemSetting.getPublicSettings.useQuery();
   const locationSearch = useSyncExternalStore(
     subscribeToLocationChange,
@@ -55,16 +55,35 @@ export default function LoginPage() {
       ? SSO_ERROR_MESSAGES[urlError] ?? "ไม่สามารถเข้าสู่ระบบได้ กรุณาลองใหม่อีกครั้ง"
       : "");
 
+  // รหัสยืนยันจาก SSO ใช้ได้ครั้งเดียว: ส่งครั้งเดียวต่อการโหลดหน้า
+  const submittedCodeRef = useRef<string | null>(null);
+
   useEffect(() => {
     const params = new URLSearchParams(locationSearch);
     const code = params.get("code");
-    const callbackUrl = params.get("callbackUrl") || "/";
+    const requestedCallbackUrl = params.get("callbackUrl") || "/";
+    const callbackUrl =
+      requestedCallbackUrl.startsWith("/") && !requestedCallbackUrl.startsWith("//") ? requestedCallbackUrl : "/";
     const provider = params.get("provider") === "thaid" ? "thaid-sso" : "moph-sso";
     const thaidRedirectUri = params.get("thaidRedirectUri") || "";
 
-    if (!code) {
+    if (!code || submittedCodeRef.current === code) {
       return;
     }
+    submittedCodeRef.current = code;
+
+    // ไม่ว่าสำเร็จหรือไม่ ให้แทนที่ URL ที่มีรหัสในประวัติเบราว์เซอร์
+    // ถ้าผู้ใช้กดย้อนกลับหรือเบราว์เซอร์เปิดหน้าเดิมซ้ำ จะได้ไม่ส่งรหัสที่ใช้ไปแล้วซ้ำ
+    const showError = (errorCode: string) => {
+      const knownCode = SSO_ERROR_MESSAGES[errorCode] ? errorCode : "sso_failed";
+      window.history.replaceState(
+        null,
+        "",
+        `/login?error=${encodeURIComponent(knownCode)}&callbackUrl=${encodeURIComponent(callbackUrl)}`,
+      );
+      setErrorMessage(SSO_ERROR_MESSAGES[knownCode]);
+      setIsProcessingSSO(false);
+    };
 
     void signIn(provider, {
       code,
@@ -73,27 +92,15 @@ export default function LoginPage() {
       redirect: false,
     }).then((result) => {
       if (result?.error) {
-        const nextError = SSO_ERROR_MESSAGES[result.error] ?? "ไม่สามารถยืนยันตัวตนผ่าน SSO ได้";
-        setErrorMessage(nextError);
-        setIsProcessingSSO(false);
-        router.replace(`/login?error=${encodeURIComponent(result.error)}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+        showError(result.error);
         return;
       }
 
-      if (result?.url) {
-        window.location.href = result.url;
-        return;
-      }
-
-      setIsProcessingSSO(false);
+      window.location.replace(result?.url || callbackUrl);
     }).catch(() => {
-      setErrorMessage("เกิดข้อผิดพลาดระหว่างเชื่อมต่อระบบ SSO");
-      setIsProcessingSSO(false);
-      router.replace(`/login?error=${encodeURIComponent("CredentialsSignin")}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+      showError("sso_failed");
     });
-  }, [locationSearch, router]);
-
-
+  }, [locationSearch]);
 
   const handleMOPHLogin = () => {
     setErrorMessage("");
@@ -145,7 +152,7 @@ export default function LoginPage() {
                   </div>
                 ) : null}
 
-                {isProcessingSSO || hasAuthorizationCode ? (
+                {isProcessingSSO || (hasAuthorizationCode && !displayErrorMessage) ? (
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 flex items-center justify-center gap-3 font-medium shadow-sm">
                     <div className="size-4 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin" />
                     กำลังตรวจสอบข้อมูล...

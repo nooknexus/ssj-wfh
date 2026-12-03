@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { db } from "@/server/db";
 import { authenticateWithMOPH } from "@/lib/sso";
 import { authenticateWithThaiD } from "@/lib/thaid";
+import { authLog } from "@/lib/auth-log";
 import { normalizeRoles } from "@/lib/roles";
 import { buildNewUserFlex, sendMorPromNotify } from "@/lib/morprom-notify";
 
@@ -27,6 +28,19 @@ function toSessionUser(user: {
   };
 }
 
+/**
+ * แลกรหัสกับระบบ SSO ภายนอก ถ้าล้มเหลวให้บันทึกสาเหตุจริงไว้ใน log ของ server
+ * แล้วส่งรหัส error ที่หน้า login แปลเป็นข้อความให้ผู้ใช้ได้ (ไม่ส่งรายละเอียดภายในไปที่ URL)
+ */
+async function exchangeWithProvider<T>(provider: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    authLog("error", `${provider} sign-in failed:`, error);
+    throw new Error("sso_exchange_failed");
+  }
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -39,7 +53,7 @@ export const authOptions: NextAuthOptions = {
         const code = credentials?.code?.trim();
         if (!code) return null;
 
-        const profile = await authenticateWithMOPH(code);
+        const profile = await exchangeWithProvider("MOPH ProviderID", () => authenticateWithMOPH(code));
         if (!profile.username && !profile.providerId) {
           return null;
         }
@@ -136,7 +150,7 @@ export const authOptions: NextAuthOptions = {
         const redirectUri = credentials?.redirectUri?.trim();
         if (!code || !redirectUri) return null;
 
-        const profile = await authenticateWithThaiD({ code, redirectUri });
+        const profile = await exchangeWithProvider("ThaiD", () => authenticateWithThaiD({ code, redirectUri }));
         if (!profile.pid) {
           return null;
         }

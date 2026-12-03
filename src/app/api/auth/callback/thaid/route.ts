@@ -1,9 +1,12 @@
 import { cookies } from "next/headers";
 import { getPublicBaseUrl } from "@/lib/url";
+import { verifyThaidState } from "@/lib/thaid-state";
+import { authLog } from "@/lib/auth-log";
 
 const CALLBACK_COOKIE_NAME = "thaid_callback_url";
 const REDIRECT_URI_COOKIE_NAME = "thaid_redirect_uri";
-const STATE_COOKIE_NAME = "thaid_state";
+/** cookie เดิมจากเวอร์ชันก่อน ลบทิ้งเมื่อเจอ */
+const LEGACY_STATE_COOKIE_NAME = "thaid_state";
 
 function getSafeCallbackUrl(input: string | undefined) {
   if (!input || !input.startsWith("/") || input.startsWith("//")) {
@@ -20,7 +23,6 @@ export async function GET(request: Request) {
   const returnedState = searchParams.get("state");
   const cookieStore = await cookies();
   const callbackUrl = getSafeCallbackUrl(cookieStore.get(CALLBACK_COOKIE_NAME)?.value);
-  const expectedState = cookieStore.get(STATE_COOKIE_NAME)?.value;
   const redirectUri =
     cookieStore.get(REDIRECT_URI_COOKIE_NAME)?.value ??
     process.env.THAID_REDIRECT_URI ??
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
 
   cookieStore.delete(CALLBACK_COOKIE_NAME);
   cookieStore.delete(REDIRECT_URI_COOKIE_NAME);
-  cookieStore.delete(STATE_COOKIE_NAME);
+  cookieStore.delete(LEGACY_STATE_COOKIE_NAME);
 
   const baseUrl = getPublicBaseUrl(request);
   const redirectUrl = new URL("/login", baseUrl);
@@ -39,7 +41,8 @@ export async function GET(request: Request) {
     return Response.redirect(redirectUrl, 302);
   }
 
-  if (!expectedState || !returnedState || expectedState !== returnedState) {
+  if (!verifyThaidState(returnedState, process.env.NEXTAUTH_SECRET)) {
+    authLog("warn", "ThaiD callback rejected: state is missing, expired or invalid");
     redirectUrl.searchParams.set("error", "thaid_state_mismatch");
     return Response.redirect(redirectUrl, 302);
   }

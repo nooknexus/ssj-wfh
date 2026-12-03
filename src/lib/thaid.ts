@@ -1,4 +1,5 @@
 import { splitThaiTitle } from "@/lib/person-name";
+import { authLog } from "@/lib/auth-log";
 
 const THAID_DEFAULT_WELL_KNOWN_URL =
   "https://imauth.bora.dopa.go.th/api/v2/.well-known/openid-configuration";
@@ -96,19 +97,33 @@ async function readResponseBody(response: Response) {
   }
 }
 
+/** ถ้า ThaiD ไม่ตอบภายในเวลานี้ ให้ล้มเหลวทันที แทนการค้างจนผู้ใช้ต้องรอ */
+const THAID_REQUEST_TIMEOUT_MS = 15_000;
+/** ค่า discovery แทบไม่เปลี่ยน เก็บไว้ใช้ซ้ำ ไม่ต้องดึงใหม่ทุกครั้งที่มีคนล็อกอิน */
+const DISCOVERY_CACHE_MS = 60 * 60 * 1000;
+
+let discoveryCache: { document: ThaidDiscoveryDocument; expiresAt: number } | null = null;
+
 async function getDiscoveryDocument(): Promise<ThaidDiscoveryDocument> {
   assertThaidConfig();
 
+  if (discoveryCache && discoveryCache.expiresAt > Date.now()) {
+    return discoveryCache.document;
+  }
+
   const response = await fetch(THAID_WELL_KNOWN_URL!, {
     cache: "no-store",
+    signal: AbortSignal.timeout(THAID_REQUEST_TIMEOUT_MS),
   });
   const payload = await readResponseBody(response);
 
   if (!response.ok || !payload || typeof payload !== "object") {
-    throw new Error(`ThaiD discovery failed: ${JSON.stringify(payload)}`);
+    throw new Error(`ThaiD discovery failed (HTTP ${response.status}): ${JSON.stringify(payload)}`);
   }
 
-  return payload as ThaidDiscoveryDocument;
+  const document = payload as ThaidDiscoveryDocument;
+  discoveryCache = { document, expiresAt: Date.now() + DISCOVERY_CACHE_MS };
+  return document;
 }
 
 function toOptionalString(value: unknown) {
@@ -212,11 +227,12 @@ export async function authenticateWithThaiD({
     },
     body,
     cache: "no-store",
+    signal: AbortSignal.timeout(THAID_REQUEST_TIMEOUT_MS),
   });
   const tokenPayload = await readResponseBody(tokenResponse);
 
   if (!tokenResponse.ok || !tokenPayload || typeof tokenPayload !== "object") {
-    throw new Error(`ThaiD token exchange failed: ${JSON.stringify(tokenPayload)}`);
+    throw new Error(`ThaiD token exchange failed (HTTP ${tokenResponse.status}): ${JSON.stringify(tokenPayload)}`);
   }
 
   const tokens = tokenPayload as ThaidTokenPayload;
@@ -224,16 +240,22 @@ export async function authenticateWithThaiD({
   let userInfoClaims: ThaidClaims = {};
 
   if (tokens.access_token && discovery.userinfo_endpoint) {
-    const userInfoResponse = await fetch(discovery.userinfo_endpoint, {
-      headers: {
-        Authorization: `Bearer ${tokens.access_token}`,
-      },
-      cache: "no-store",
-    });
-    const userInfoPayload = await readResponseBody(userInfoResponse);
+    try {
+      const userInfoResponse = await fetch(discovery.userinfo_endpoint, {
+        headers: {
+          Authorization: `Bearer ${tokens.access_token}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(THAID_REQUEST_TIMEOUT_MS),
+      });
+      const userInfoPayload = await readResponseBody(userInfoResponse);
 
-    if (userInfoResponse.ok && userInfoPayload && typeof userInfoPayload === "object") {
-      userInfoClaims = userInfoPayload as ThaidClaims;
+      if (userInfoResponse.ok && userInfoPayload && typeof userInfoPayload === "object") {
+        userInfoClaims = userInfoPayload as ThaidClaims;
+      }
+    } catch (error) {
+      // userinfo เป็นข้อมูลเสริม ถ้าไม่ตอบ ยังใช้ข้อมูลจาก id_token ต่อได้
+      authLog("warn", "ThaiD userinfo unavailable:", error);
     }
   }
 

@@ -27,6 +27,11 @@
 - `systemSetting.update` validate input ด้วย Zod แทน `z.any()`
 - เพิ่ม guard ฝั่ง server ให้หน้า `/admin/*`
 
+### 🐛 แก้ไข
+- **ล็อกอิน ThaiD บนมือถือล้มเหลวบ่อย**: ค่า `state` ของ ThaiD เปลี่ยนจากเทียบกับ cookie เป็นลงลายมือชื่อด้วย `NEXTAUTH_SECRET` (อายุ 15 นาที) จึงผ่านแม้แอป ThaiD เปิดลิงก์กลับในเบราว์เซอร์อื่น
+- หน้า login ส่งรหัสยืนยันจาก SSO ครั้งเดียวและแทนที่ URL ที่มีรหัสในประวัติเบราว์เซอร์ (กดย้อนกลับแล้วไม่ส่งรหัสเดิมซ้ำ) ซ่อน "กำลังตรวจสอบข้อมูล..." เมื่อมี error และแสดงข้อความที่ผู้ใช้เข้าใจได้ ส่วนสาเหตุจริงบันทึกใน log ของ server ขึ้นต้นด้วย `[auth]` ตามด้วยเวลาไทย
+- เก็บค่า discovery ของ ThaiD ไว้ใช้ซ้ำ 1 ชั่วโมง และตั้ง timeout 15 วินาทีสำหรับการเรียก ThaiD
+
 ### 🗄️ Migration
 - รัน `prisma/migrations/20261019_multi_roles/migration.sql` ก่อน deploy (สร้างตาราง `user_roles` และคัดลอกบทบาทเดิม)
 - รัน `prisma/migrations/20261020_attendance_exceptions/migration.sql` (สร้างตาราง `attendance_exceptions`)

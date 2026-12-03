@@ -98,6 +98,21 @@ pm2 startup
 ```
 เปิด/ปิดได้ที่หน้าตั้งค่าระบบ หัวข้อ "การแจ้งเตือน MOPH Alert" > "แจ้งเตือนให้ลงเวลาเข้างาน" ถ้าต้องการเปลี่ยนเวลาเตือน ให้แก้เวลาใน crontab
 
+### 6.2 ตรวจสอบเมื่อแจ้งเตือนเข้างาน/ออกงานไม่ส่ง
+ทุกครั้งที่ cron เรียกเข้ามา ระบบเขียน log ขึ้นต้นด้วย `[cron]` และผลการส่ง MOPH Alert ขึ้นต้นด้วย `[moph-alert]` ตามด้วยเวลาไทย
+```bash
+sudo grep -E "\[cron\]|\[moph-alert\]" /var/www/wwwlogs/nodejs/wfh.log | tail -50
+```
+- ไม่มีบรรทัด `[cron]` เลยในเวลาที่ควรส่ง: cron ไม่ได้ยิงเข้ามา ตรวจ `sudo crontab -l` (หรือเมนู Cron ใน aaPanel) และเวลาเครื่อง `timedatectl`
+- `rejected`: ค่า `CRON_SECRET` ใน crontab ไม่ตรงกับ `.env`
+- `skipped: switched off`: ถูกปิดในหน้าตั้งค่าระบบ
+- `[moph-alert] ... failed`: MOPH Alert ปฏิเสธ ดูรหัส HTTP และข้อความในบรรทัดนั้น
+
+ทดสอบโดยไม่ส่งจริง (ดูว่าวันนี้จะส่งถึงกี่คน) ด้วย `?dryRun=1`:
+```bash
+curl -s -H "Authorization: Bearer ใส่ค่า_CRON_SECRET" "https://your-domain.com/api/cron/checkin-reminder?dryRun=1"
+```
+
 ### 7. ตั้งค่า Sync ใบลาจากระบบลาอัตโนมัติ (Cron Job)
 ระบบดึงใบลาจาก MySQL ของระบบลา (ตั้งค่าการเชื่อมต่อด้วย `LEAVE_DB_*` ใน `.env`) ผ่าน `GET /api/cron/leave-sync` โดยใช้ `CRON_SECRET` เดียวกับข้อ 6
 

@@ -16,8 +16,8 @@ vi.mock("@/server/utils/holidays", () => holidays);
 
 import { GET } from "./route";
 
-const request = (token?: string) =>
-  new Request("http://localhost/api/cron/checkin-reminder", token ? { headers: { authorization: `Bearer ${token}` } } : {});
+const request = (token?: string, query = "") =>
+  new Request(`http://localhost/api/cron/checkin-reminder${query}`, token ? { headers: { authorization: `Bearer ${token}` } } : {});
 
 describe("GET /api/cron/checkin-reminder", () => {
   beforeEach(() => {
@@ -36,6 +36,10 @@ describe("GET /api/cron/checkin-reminder", () => {
     db.attendanceRecord.findMany.mockResolvedValue([{ user_id: 1 }]);
     db.leaveRequest.findMany.mockResolvedValue([{ user_id: 2 }]);
     db.attendanceException.findMany.mockResolvedValue([]);
+    alert.sendMophAlert.mockResolvedValue(true);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -54,6 +58,25 @@ describe("GET /api/cron/checkin-reminder", () => {
     expect(await response.json()).toMatchObject({ success: true, notified_count: 1 });
     expect(alert.sendMophAlert).toHaveBeenCalledWith(expect.objectContaining({ cid: ["1000000000003"] }));
     expect(db.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: "active" } }));
+  });
+
+  it("counts recipients without sending on a dry run", async () => {
+    const response = await GET(request("s3cret", "?dryRun=1"));
+
+    expect(await response.json()).toMatchObject({ dry_run: true, notified_count: 1, active_users: 3 });
+    expect(alert.sendMophAlert).not.toHaveBeenCalled();
+  });
+
+  it("reports failure when MOPH Alert refuses the message", async () => {
+    alert.sendMophAlert.mockResolvedValue(false);
+
+    expect(await (await GET(request("s3cret"))).json()).toMatchObject({ success: false, alert_sent: false, notified_count: 1 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[cron\] .* check-in reminder: MOPH Alert did not accept/));
+  });
+
+  it("logs a rejected call so a wrong CRON_SECRET shows up in the log", async () => {
+    await GET(request("wrong"));
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("check-in reminder: rejected"));
   });
 
   it("does nothing when the reminder is switched off", async () => {

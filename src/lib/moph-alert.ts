@@ -1,8 +1,14 @@
 // src/lib/moph-alert.ts
+import { serverLog } from "./server-log";
 
 const MOPH_ALERT_BASE_URL = "https://morpromt2c.moph.go.th/alert/v3.1/messages";
 const CLIENT_KEY = process.env.MOPH_ALERT_CLIENT_KEY;
 const SECRET_KEY = process.env.MOPH_ALERT_SECRET_KEY;
+/** ถ้า MOPH Alert ไม่ตอบภายในเวลานี้ ให้ถือว่าส่งไม่สำเร็จ แทนการค้าง */
+const MOPH_ALERT_TIMEOUT_MS = 30_000;
+
+/** ลิงก์เข้าระบบที่ปุ่มในข้อความแจ้งเตือนพาไป */
+export const WFH_APP_URL = "https://wfh.plkhealth.go.th/";
 
 export type MophAlertPayload = {
   cid: string[];
@@ -17,8 +23,9 @@ export type MophAlertPayload = {
  * ส่งข้อความไปยัง MOPH Alert API (v3.1)
  */
 export async function sendMophAlert(payload: MophAlertPayload) {
+  const label = `"${payload.message_title}" to ${payload.cid.length} user(s)`;
   if (!CLIENT_KEY || !SECRET_KEY) {
-    console.warn("MOPH Alert API keys not configured. Skipping alert.");
+    serverLog("moph-alert", "warn", `not sent ${label}: MOPH_ALERT_CLIENT_KEY / MOPH_ALERT_SECRET_KEY not set`);
     return false;
   }
 
@@ -31,20 +38,21 @@ export async function sendMophAlert(payload: MophAlertPayload) {
         "secret-key": SECRET_KEY,
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(MOPH_ALERT_TIMEOUT_MS),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`MOPH Alert API Error: ${response.status} - ${errorText}`);
+      serverLog("moph-alert", "error", `failed ${label}: HTTP ${response.status} ${errorText.slice(0, 1000)}`);
       return false;
     }
 
     const data = await response.json().catch(() => ({}));
-    console.log("MOPH Alert Success:", data);
+    serverLog("moph-alert", "info", `sent ${label}`, data);
 
     return true;
   } catch (error) {
-    console.error("MOPH Alert Request Failed:", error);
+    serverLog("moph-alert", "error", `request failed ${label}`, error);
     return false;
   }
 }
@@ -132,6 +140,24 @@ export function getCheckInFlexMessage(timeString: string) {
   };
 }
 
+/** ปุ่ม "เข้าสู่ระบบลงเวลา" ท้ายข้อความแจ้งเตือน */
+function openAppFooter() {
+  return {
+    type: "box",
+    layout: "vertical",
+    paddingAll: "12px",
+    contents: [
+      {
+        type: "button",
+        style: "primary",
+        color: "#059669",
+        height: "sm",
+        action: { type: "uri", label: "เข้าสู่ระบบลงเวลา", uri: WFH_APP_URL },
+      },
+    ],
+  };
+}
+
 /**
  * สร้าง Flex Message สำหรับเตือนผู้ที่ยังไม่ได้ลงเวลาเข้างาน
  */
@@ -178,7 +204,8 @@ export function getCheckInReminderFlexMessage() {
           }
         ],
         paddingAll: "16px"
-      }
+      },
+      footer: openAppFooter(),
     }
   };
 }
@@ -229,7 +256,8 @@ export function getCheckOutReminderFlexMessage() {
           }
         ],
         paddingAll: "16px"
-      }
+      },
+      footer: openAppFooter(),
     }
   };
 }
